@@ -22,6 +22,7 @@ import com.geminidesktop.android.domain.model.ProviderProtocol
 import com.geminidesktop.android.domain.model.StreamChunkEvent
 import com.geminidesktop.android.domain.model.StreamPhase
 import com.geminidesktop.android.domain.model.ThinkingMode
+import com.geminidesktop.android.domain.model.ThinkingPolicy
 import com.geminidesktop.android.domain.model.TokenUsage
 import com.geminidesktop.android.domain.protocol.BranchResolver
 import com.geminidesktop.android.domain.protocol.ResolvedBranchItem
@@ -53,7 +54,7 @@ data class ChatUiState(
     val providers: List<ProviderConfig> = emptyList(),
     val activeProviderId: String? = null,
     val activeModelId: String? = null,
-    val thinkingMode: ThinkingMode = ThinkingMode.AUTO,
+    val thinkingMode: ThinkingMode = ThinkingMode.HIGH,
     val settings: AppSettings = AppSettings(),
     val draftText: String = "",
     val pendingAttachments: List<Attachment> = emptyList(),
@@ -91,6 +92,12 @@ data class ChatUiState(
                 ?: activeModelId?.takeIf { it.isNotBlank() }
                 ?: "Gemini"
         }
+
+    val effectiveThinkingMode: ThinkingMode
+        get() = ThinkingPolicy.coerceForModel(thinkingMode, activeModelId)
+
+    val supportedThinkingModes: List<ThinkingMode>
+        get() = ThinkingPolicy.supportedModesFor(activeModelId)
 }
 
 /**
@@ -148,7 +155,10 @@ class ChatViewModel(
                     activeBranch = reloadedActive?.let { BranchResolver.resolveActiveBranch(it.messages) }.orEmpty(),
                     activeProviderId = resolvedProviderId,
                     activeModelId = resolvedModelId,
-                    thinkingMode = settings.generation.thinkingMode
+                    thinkingMode = ThinkingPolicy.coerceForModel(
+                        mode = settings.generation.thinkingMode,
+                        modelId = resolvedModelId
+                    )
                 )
             }
         }
@@ -193,7 +203,10 @@ class ChatViewModel(
         val current = _uiState.value
         val nextProviderId = providerId ?: current.activeProviderId
         val nextModelId = modelId ?: current.activeModelId
-        val nextThinking = thinkingMode ?: current.thinkingMode
+        val nextThinking = ThinkingPolicy.coerceForModel(
+            mode = thinkingMode ?: current.thinkingMode,
+            modelId = nextModelId
+        )
 
         _uiState.update { state ->
             state.copy(
@@ -284,6 +297,7 @@ class ChatViewModel(
                     activeBranch = branch,
                     activeProviderId = provId,
                     activeModelId = modId,
+                    thinkingMode = ThinkingPolicy.coerceForModel(state.thinkingMode, modId),
                     errorBanner = null,
                     drawerOpen = false
                 )

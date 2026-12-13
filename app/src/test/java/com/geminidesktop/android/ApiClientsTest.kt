@@ -215,6 +215,122 @@ class ApiClientsTest {
     }
 
     @Test
+    fun geminiClient_gemini4UsesThinkingLevelXHighCoercionAndOmitsSamplingParams() = runTest {
+        val capturedBodies = mutableMapOf<String, String>()
+        val models = listOf("gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon", "gemini-4-argon")
+        models.forEach { modelId ->
+            server.route("/v1beta/models/$modelId:streamGenerateContent") { req ->
+                capturedBodies[modelId] = req.body
+                val sse = "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"OK\"}]}}]}\n\n".toByteArray()
+                MockResponse(statusCode = 200, contentType = "text/event-stream", body = sse)
+            }
+        }
+
+        // Neon + XHIGH -> sends thinkingLevel XHIGH, no thinkingBudget, no temperature/topP
+        geminiClient.streamChat(
+            GeminiChatRequest(
+                requestId = "req-neon",
+                providerId = "p1",
+                baseUrl = server.baseUrl,
+                apiKey = "test-key",
+                modelId = "gemini-4-neon",
+                turns = listOf(GeminiChatTurn(MessageRole.USER, "Hi")),
+                temperature = 0.7,
+                topP = 0.95,
+                maxOutputTokens = 8192,
+                thinkingMode = ThinkingMode.XHIGH
+            )
+        ).toList()
+
+        val neonBody = capturedBodies["gemini-4-neon"].orEmpty()
+        assertTrue(neonBody.contains("\"thinkingLevel\":\"XHIGH\""))
+        assertTrue(neonBody.contains("\"includeThoughts\":true"))
+        assertFalse(neonBody.contains("thinkingBudget"))
+        assertFalse(neonBody.contains("\"temperature\""))
+        assertFalse(neonBody.contains("\"topP\""))
+
+        // Hydrogen + XHIGH -> sends thinkingLevel XHIGH
+        geminiClient.streamChat(
+            GeminiChatRequest(
+                requestId = "req-hydrogen",
+                providerId = "p1",
+                baseUrl = server.baseUrl,
+                apiKey = "test-key",
+                modelId = "gemini-4-hydrogen",
+                turns = listOf(GeminiChatTurn(MessageRole.USER, "Hi")),
+                thinkingMode = ThinkingMode.XHIGH
+            )
+        ).toList()
+        assertTrue(capturedBodies["gemini-4-hydrogen"].orEmpty().contains("\"thinkingLevel\":\"XHIGH\""))
+
+        // Carbon + XHIGH -> coerces to HIGH (never sends XHIGH)
+        geminiClient.streamChat(
+            GeminiChatRequest(
+                requestId = "req-carbon",
+                providerId = "p1",
+                baseUrl = server.baseUrl,
+                apiKey = "test-key",
+                modelId = "gemini-4-carbon",
+                turns = listOf(GeminiChatTurn(MessageRole.USER, "Hi")),
+                thinkingMode = ThinkingMode.XHIGH
+            )
+        ).toList()
+        val carbonBody = capturedBodies["gemini-4-carbon"].orEmpty()
+        assertTrue(carbonBody.contains("\"thinkingLevel\":\"HIGH\""))
+        assertFalse(carbonBody.contains("\"XHIGH\""))
+
+        // Argon + LOW -> sends thinkingLevel LOW
+        geminiClient.streamChat(
+            GeminiChatRequest(
+                requestId = "req-argon",
+                providerId = "p1",
+                baseUrl = server.baseUrl,
+                apiKey = "test-key",
+                modelId = "gemini-4-argon",
+                turns = listOf(GeminiChatTurn(MessageRole.USER, "Hi")),
+                thinkingMode = ThinkingMode.LOW
+            )
+        ).toList()
+        assertTrue(capturedBodies["gemini-4-argon"].orEmpty().contains("\"thinkingLevel\":\"LOW\""))
+    }
+
+    @Test
+    fun geminiClient_generateNonStreamingUsesLowThinkingLevelForGemini4() = runTest {
+        var capturedBody = ""
+        server.route("/v1beta/models/gemini-4-neon:generateContent") { req ->
+            capturedBody = req.body
+            MockResponse(
+                statusCode = 200,
+                body = """{"candidates":[{"content":{"parts":[{"text":"Short Title"}]}}]}""".toByteArray()
+            )
+        }
+
+        val title = geminiClient.generateNonStreaming(
+            baseUrl = server.baseUrl,
+            apiKey = "test-key",
+            modelId = "gemini-4-neon",
+            prompt = "Summarize",
+            temperature = 0.2,
+            maxOutputTokens = 48
+        )
+        assertEquals("Short Title", title)
+        assertTrue(capturedBody.contains("\"thinkingLevel\":\"LOW\""))
+        assertFalse(capturedBody.contains("includeThoughts"))
+        assertFalse(capturedBody.contains("\"temperature\""))
+        assertTrue(capturedBody.contains("\"maxOutputTokens\":256"))
+    }
+
+    @Test
+    fun geminiClient_inferModelCapabilitiesRecognizesGemini4() {
+        val caps = GeminiClient.inferModelCapabilities("gemini-4-neon")
+        assertTrue(caps.thinking)
+        assertTrue(caps.vision)
+        assertTrue(caps.pdfNative)
+        assertTrue(caps.audioNative)
+        assertTrue(caps.videoNative)
+    }
+
+    @Test
     fun geminiClient_listModelsTestConnectionAndErrorCodes() = runTest {
         server.route("/v1beta/models") { req ->
             when (req.headers["x-goog-api-key"]) {

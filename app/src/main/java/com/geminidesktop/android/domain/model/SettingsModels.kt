@@ -44,7 +44,7 @@ data class GenerationDefaults(
     val temperature: Double = 0.7,
     val topP: Double = 0.95,
     val maxOutputTokens: Int? = 8192,
-    val thinkingMode: ThinkingMode = ThinkingMode.AUTO,
+    val thinkingMode: ThinkingMode = ThinkingMode.HIGH,
     val globalSystemPrompt: String = "",
     val autoGenerateTitle: Boolean = true,
     val sendOnEnter: Boolean = true

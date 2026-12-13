@@ -14,7 +14,9 @@ import com.geminidesktop.android.domain.model.NotebookSource
 import com.geminidesktop.android.domain.model.NotebookSourceOrigin
 import com.geminidesktop.android.domain.model.NotebookSummary
 import com.geminidesktop.android.domain.model.ProviderConfig
+import com.geminidesktop.android.domain.model.ProviderProtocol
 import com.geminidesktop.android.domain.model.SourceMessageRef
+import com.geminidesktop.android.domain.model.ThinkingPolicy
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -178,9 +180,27 @@ class LocalRepository(
     private suspend fun enrichProviderWithVaultStatus(provider: ProviderConfig): ProviderConfig {
         val raw = secretVault.getSecret(provider.apiKeyRef)
         val hasKey = !raw.isNullOrBlank()
+        val enrichedModels = if (provider.protocol == ProviderProtocol.GEMINI_NATIVE) {
+            provider.models.map { model ->
+                if (!model.capabilities.thinking && ThinkingPolicy.isGemini4(model.id)) {
+                    model.copy(
+                        capabilities = ThinkingPolicy.inferGeminiCapabilities(
+                            modelId = model.id,
+                            inputTokenLimit = model.capabilities.maxContextTokens,
+                            outputTokenLimit = model.capabilities.maxOutputTokens
+                        )
+                    )
+                } else {
+                    model
+                }
+            }
+        } else {
+            provider.models
+        }
         return provider.copy(
             hasApiKey = hasKey,
-            apiKeyPreview = if (hasKey) SecretVault.maskApiKey(raw) else ""
+            apiKeyPreview = if (hasKey) SecretVault.maskApiKey(raw) else "",
+            models = enrichedModels
         )
     }
 

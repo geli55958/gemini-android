@@ -12,6 +12,7 @@ import com.geminidesktop.android.domain.model.ProviderProtocol
 import com.geminidesktop.android.domain.model.StreamChunkEvent
 import com.geminidesktop.android.domain.model.StreamPhase
 import com.geminidesktop.android.domain.model.ThinkingMode
+import com.geminidesktop.android.domain.model.ThinkingPolicy
 import com.geminidesktop.android.domain.protocol.BranchResolver
 import com.geminidesktop.android.domain.protocol.ContextBuilder
 import com.geminidesktop.android.domain.protocol.ResolvedBranchItem
@@ -204,8 +205,10 @@ class StreamManager(
                         capabilities = ModelCapabilities()
                     )
 
-                val effectiveThinkingMode = modelConfig.defaultThinkingMode
-                    ?: settings.generation.thinkingMode
+                val effectiveThinkingMode = ThinkingPolicy.coerceForModel(
+                    mode = settings.generation.thinkingMode,
+                    modelId = modelConfig.id
+                )
 
                 val attachmentResolver: suspend (Attachment) -> ResolvedAttachmentContent? = { att ->
                     val bytes = dataGateway.readAttachmentBytes(att.blobSha256)

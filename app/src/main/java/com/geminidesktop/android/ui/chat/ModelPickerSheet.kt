@@ -6,8 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,13 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,13 +37,14 @@ import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.domain.model.ModelConfig
 import com.geminidesktop.android.domain.model.ProviderConfig
 import com.geminidesktop.android.domain.model.ThinkingMode
+import com.geminidesktop.android.domain.model.ThinkingPolicy
+import com.geminidesktop.android.ui.common.NonDraggableBottomSheet
 import com.geminidesktop.android.ui.theme.GeminiTheme
 
 /**
- * Material 3 [ModalBottomSheet] for selecting the active provider/model and 5-level [ThinkingMode],
+ * Non-draggable bottom sheet for selecting the active provider/model and model-aligned [ThinkingMode],
  * with a quick link to `管理 API 与模型`.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ModelPickerSheet(
     providers: List<ProviderConfig>,
@@ -61,34 +57,24 @@ fun ModelPickerSheet(
     onDismiss: () -> Unit
 ) {
     val colors = GeminiTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val enabledProviders = providers.filter { provider ->
         provider.enabled && provider.models.any { it.enabled }
     }
 
-    ModalBottomSheet(
+    NonDraggableBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = colors.bgSurface,
-        contentColor = colors.textPrimary,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(vertical = 12.dp)
-                    .size(width = 36.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(colors.textTertiary.copy(alpha = 0.4f))
-            )
-        }
+        contentColor = colors.textPrimary
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(bottom = 16.dp)
+                .padding(top = 18.dp, bottom = 16.dp)
         ) {
-            // 5-level ThinkingMode selector
+            // Model-aligned ThinkingMode selector (LOW/MEDIUM/HIGH, plus XHIGH for Neon & Hydrogen)
+            val supportedModes = ThinkingPolicy.supportedModesFor(activeModelId)
+            val effectiveThinkingMode = ThinkingPolicy.coerceForModel(thinkingMode, activeModelId)
             Text(
                 text = "思考深度",
                 style = MaterialTheme.typography.labelMedium,
@@ -102,8 +88,8 @@ fun ModelPickerSheet(
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ThinkingMode.entries.forEach { mode ->
-                    val selected = mode == thinkingMode
+                supportedModes.forEach { mode ->
+                    val selected = mode == effectiveThinkingMode
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -239,7 +225,6 @@ fun ModelPickerSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ModelPickerRow(
     model: ModelConfig,
@@ -257,35 +242,17 @@ private fun ModelPickerRow(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = model.displayName,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 15.sp,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                ),
-                color = if (isSelected) colors.accentPrimary else colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (model.capabilities.vision || model.capabilities.thinking || model.capabilities.pdfNative) {
-                Spacer(modifier = Modifier.height(4.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (model.capabilities.thinking) {
-                        CapabilityBadge(label = "思考")
-                    }
-                    if (model.capabilities.vision) {
-                        CapabilityBadge(label = "视觉")
-                    }
-                    if (model.capabilities.pdfNative) {
-                        CapabilityBadge(label = "PDF")
-                    }
-                }
-            }
-        }
+        Text(
+            text = model.displayName,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 15.sp,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+            ),
+            color = if (isSelected) colors.accentPrimary else colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
 
         if (isSelected) {
             Spacer(modifier = Modifier.width(8.dp))
@@ -296,22 +263,5 @@ private fun ModelPickerRow(
                 modifier = Modifier.size(20.dp)
             )
         }
-    }
-}
-
-@Composable
-private fun CapabilityBadge(label: String) {
-    val colors = GeminiTheme.colors
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(colors.bgSurfaceTonal)
-            .padding(horizontal = 7.dp, vertical = 2.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-            color = colors.textSecondary
-        )
     }
 }

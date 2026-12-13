@@ -24,16 +24,13 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,11 +47,11 @@ import com.geminidesktop.android.data.api.ConnectionTestResult
 import com.geminidesktop.android.domain.model.ModelConfig
 import com.geminidesktop.android.domain.model.ProviderConfig
 import com.geminidesktop.android.domain.model.ProviderProtocol
+import com.geminidesktop.android.ui.common.NonDraggableBottomSheet
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import com.geminidesktop.android.viewmodel.SaveProviderInput
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProviderFormSheet(
     initialProvider: ProviderConfig?,
@@ -67,7 +64,6 @@ fun ProviderFormSheet(
     onFetchModels: suspend (ProviderProtocol, String, String?, String?) -> Result<List<ModelConfig>>
 ) {
     val colors = GeminiTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
     var protocol by remember {
@@ -85,10 +81,11 @@ fun ProviderFormSheet(
     var models by remember { mutableStateOf(initialProvider?.models.orEmpty()) }
     var customModelId by remember { mutableStateOf("") }
 
-    ModalBottomSheet(
+    NonDraggableBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.bgSurface
+        containerColor = colors.bgSurface,
+        contentColor = colors.textPrimary,
+        topScrimPadding = 48.dp
     ) {
         Column(
             modifier = Modifier
@@ -96,14 +93,27 @@ fun ProviderFormSheet(
                 .navigationBarsPadding()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                text = if (initialProvider == null) "添加模型提供方" else "编辑提供方",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
-                color = colors.textPrimary
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (initialProvider == null) "添加模型提供方" else "编辑提供方",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
+                    color = colors.textPrimary
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "关闭",
+                        tint = colors.textSecondary
+                    )
+                }
+            }
 
             // Protocol selector
             Row(
@@ -215,7 +225,15 @@ fun ProviderFormSheet(
                             result.onSuccess { fetched ->
                                 val existingById = models.associateBy { it.id }
                                 val merged = fetched.map { m ->
-                                    existingById[m.id] ?: m
+                                    val existing = existingById[m.id]
+                                    if (existing != null) {
+                                        m.copy(
+                                            enabled = existing.enabled,
+                                            defaultThinkingMode = existing.defaultThinkingMode
+                                        )
+                                    } else {
+                                        m
+                                    }
                                 } + models.filter { it.isCustom && fetched.none { f -> f.id == it.id } }
                                 models = merged
                             }

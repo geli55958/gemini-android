@@ -11,6 +11,7 @@ import com.geminidesktop.android.domain.model.ModelConfig
 import com.geminidesktop.android.domain.model.StreamChunkEvent
 import com.geminidesktop.android.domain.model.StreamPhase
 import com.geminidesktop.android.domain.model.ThinkingMode
+import com.geminidesktop.android.domain.model.ThinkingPolicy
 import com.geminidesktop.android.domain.model.TokenUsage
 import com.geminidesktop.android.domain.protocol.SseParser
 import com.geminidesktop.android.domain.protocol.UrlNormalizer
@@ -62,7 +63,7 @@ data class GeminiChatRequest(
     val temperature: Double? = null,
     val topP: Double? = null,
     val maxOutputTokens: Int? = null,
-    val thinkingMode: ThinkingMode = ThinkingMode.AUTO,
+    val thinkingMode: ThinkingMode = ThinkingMode.HIGH,
     val customHeaders: Map<String, String>? = null
 )
 
@@ -106,38 +107,24 @@ class GeminiClient(
             else -> "PROVIDER_HTTP_ERROR"
         }
 
-        fun thinkingBudgetFor(mode: ThinkingMode): Int? = when (mode) {
-            ThinkingMode.OFF -> null
-            ThinkingMode.AUTO -> -1
+        fun thinkingBudgetFor(mode: ThinkingMode): Int = when (mode) {
             ThinkingMode.LOW -> 1024
             ThinkingMode.MEDIUM -> 8192
-            ThinkingMode.HIGH -> 24576
+            ThinkingMode.HIGH, ThinkingMode.XHIGH -> 24576
         }
+
+        fun thinkingLevelFor(mode: ThinkingMode, modelId: String): String =
+            ThinkingPolicy.coerceForModel(mode, modelId).geminiApiLevel
 
         fun inferModelCapabilities(
             modelId: String,
             inputTokenLimit: Int? = null,
             outputTokenLimit: Int? = null
-        ): ModelCapabilities {
-            val lower = modelId.lowercase()
-            val isGeminiModern = lower.contains("gemini-1.5") ||
-                lower.contains("gemini-2.") ||
-                lower.contains("gemini-3") ||
-                lower.contains("gemini-exp")
-            val isVision = isGeminiModern || lower.contains("vision") || lower.contains("flash") || lower.contains("pro")
-            val isThinking = lower.contains("gemini-2.5") ||
-                lower.contains("gemini-3") ||
-                lower.contains("thinking")
-            return ModelCapabilities(
-                vision = isVision,
-                pdfNative = isGeminiModern,
-                audioNative = isGeminiModern,
-                videoNative = isGeminiModern,
-                thinking = isThinking,
-                maxContextTokens = inputTokenLimit,
-                maxOutputTokens = outputTokenLimit
-            )
-        }
+        ): ModelCapabilities = ThinkingPolicy.inferGeminiCapabilities(
+            modelId = modelId,
+            inputTokenLimit = inputTokenLimit,
+            outputTokenLimit = outputTokenLimit
+        )
     }
 
     fun streamChat(
@@ -180,18 +167,22 @@ class GeminiClient(
         }
 
         val url = UrlNormalizer.geminiStreamGenerateUrl(request.baseUrl, request.modelId)
-        val includeThinkingInitially = request.thinkingMode != ThinkingMode.OFF
-        var includeThinking = includeThinkingInitially
+        var effectiveThinkingMode = ThinkingPolicy.coerceForModel(request.thinkingMode, request.modelId)
+        var includeThinking = true
+        var downgradedFromXHigh = false
         var retriedWithoutThinking = false
 
         while (true) {
             val payload = buildGeneratePayload(
+                modelId = request.modelId,
                 contents = contents,
                 systemInstruction = request.systemInstruction,
                 temperature = request.temperature,
                 topP = request.topP,
                 maxOutputTokens = request.maxOutputTokens,
-                thinkingMode = if (includeThinking) request.thinkingMode else ThinkingMode.OFF
+                thinkingMode = effectiveThinkingMode,
+                includeThinking = includeThinking,
+                includeThoughts = true
             )
 
             val okRequest = buildPostRequest(
@@ -210,14 +201,28 @@ class GeminiClient(
                 call.execute().use { response ->
                     if (!response.isSuccessful) {
                         val errBody = response.body?.string().orEmpty()
-                        if (response.code == 400 &&
-                            includeThinking &&
-                            !retriedWithoutThinking &&
-                            errBody.contains("thinkingConfig", ignoreCase = true)
-                        ) {
-                            retriedWithoutThinking = true
-                            includeThinking = false
-                            continue
+                        if (response.code == 400 && includeThinking) {
+                            if (effectiveThinkingMode == ThinkingMode.XHIGH &&
+                                !downgradedFromXHigh &&
+                                (errBody.contains("xhigh", ignoreCase = true) ||
+                                    errBody.contains("thinkingLevel", ignoreCase = true) ||
+                                    errBody.contains("thinking_level", ignoreCase = true))
+                            ) {
+                                downgradedFromXHigh = true
+                                effectiveThinkingMode = ThinkingMode.HIGH
+                                continue
+                            }
+                            if (!retriedWithoutThinking &&
+                                (errBody.contains("thinkingConfig", ignoreCase = true) ||
+                                    errBody.contains("thinkingLevel", ignoreCase = true) ||
+                                    errBody.contains("thinking_level", ignoreCase = true) ||
+                                    errBody.contains("thinkingBudget", ignoreCase = true) ||
+                                    errBody.contains("thinking_budget", ignoreCase = true))
+                            ) {
+                                retriedWithoutThinking = true
+                                includeThinking = false
+                                continue
+                            }
                         }
                         val code = normalizeErrorCode(response.code)
                         val detail = extractErrorMessage(errBody).ifBlank { "HTTP ${response.code}" }
@@ -379,13 +384,22 @@ class GeminiClient(
                 }
             )
         }
+        val usesThinkingLevel = ThinkingPolicy.usesGeminiThinkingLevel(modelId)
+        val effectiveMaxTokens = if (ThinkingPolicy.isGemini4(modelId) && maxOutputTokens != null) {
+            maxOf(maxOutputTokens, 256)
+        } else {
+            maxOutputTokens
+        }
         val payload = buildGeneratePayload(
+            modelId = modelId,
             contents = contents,
             systemInstruction = systemInstruction,
             temperature = temperature,
             topP = null,
-            maxOutputTokens = maxOutputTokens,
-            thinkingMode = ThinkingMode.OFF
+            maxOutputTokens = effectiveMaxTokens,
+            thinkingMode = ThinkingMode.LOW,
+            includeThinking = usesThinkingLevel,
+            includeThoughts = false
         )
         val request = buildPostRequest(url, apiKey, payload.toString(), customHeaders)
         httpClient.newCall(request).execute().use { response ->
@@ -628,12 +642,15 @@ class GeminiClient(
     }
 
     private fun buildGeneratePayload(
+        modelId: String,
         contents: JsonArray,
         systemInstruction: String?,
         temperature: Double?,
         topP: Double?,
         maxOutputTokens: Int?,
-        thinkingMode: ThinkingMode
+        thinkingMode: ThinkingMode,
+        includeThinking: Boolean,
+        includeThoughts: Boolean = true
     ): JsonObject = buildJsonObject {
         if (!systemInstruction.isNullOrBlank()) {
             putJsonObject("systemInstruction") {
@@ -644,16 +661,25 @@ class GeminiClient(
         }
         put("contents", contents)
 
-        val budget = thinkingBudgetFor(thinkingMode)
-        if (temperature != null || topP != null || maxOutputTokens != null || budget != null) {
+        val omitSampling = ThinkingPolicy.isGemini4(modelId)
+        val effectiveTemp = if (omitSampling) null else temperature
+        val effectiveTopP = if (omitSampling) null else topP
+
+        if (effectiveTemp != null || effectiveTopP != null || maxOutputTokens != null || includeThinking) {
             putJsonObject("generationConfig") {
-                if (temperature != null) put("temperature", temperature)
-                if (topP != null) put("topP", topP)
+                if (effectiveTemp != null) put("temperature", effectiveTemp)
+                if (effectiveTopP != null) put("topP", effectiveTopP)
                 if (maxOutputTokens != null) put("maxOutputTokens", maxOutputTokens)
-                if (budget != null) {
+                if (includeThinking) {
                     putJsonObject("thinkingConfig") {
-                        put("includeThoughts", true)
-                        put("thinkingBudget", budget)
+                        if (includeThoughts) {
+                            put("includeThoughts", true)
+                        }
+                        if (ThinkingPolicy.usesGeminiThinkingLevel(modelId)) {
+                            put("thinkingLevel", thinkingLevelFor(thinkingMode, modelId))
+                        } else {
+                            put("thinkingBudget", thinkingBudgetFor(thinkingMode))
+                        }
                     }
                 }
             }

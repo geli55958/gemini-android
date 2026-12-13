@@ -1,5 +1,6 @@
 package com.geminidesktop.android
 
+import com.geminidesktop.android.data.storage.AppJson
 import com.geminidesktop.android.data.storage.AtomicFileStore
 import com.geminidesktop.android.data.storage.BackupImportMode
 import com.geminidesktop.android.data.storage.BackupService
@@ -20,6 +21,7 @@ import com.geminidesktop.android.domain.model.ProviderConfig
 import com.geminidesktop.android.domain.model.ProviderProtocol
 import com.geminidesktop.android.domain.model.SearchHitKind
 import com.geminidesktop.android.domain.model.SearchScope
+import com.geminidesktop.android.domain.model.ThinkingMode
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -53,6 +55,28 @@ class StorageAndVaultTest {
         // Corrupt file should return null rather than crashing
         target.writeText("{corrupt json")
         assertNull(AtomicFileStore.readJsonOrNull<AppSettings>(target))
+    }
+
+    @Test
+    fun thinkingModeSerializer_migratesLegacyOffAndAutoValues() {
+        val offJson = """{"schemaVersion":1,"generation":{"thinkingMode":"off","globalSystemPrompt":"KeepMe"}}"""
+        val autoJson = """{"schemaVersion":1,"generation":{"thinkingMode":"auto","globalSystemPrompt":"KeepMe2"}}"""
+        val minimalJson = """{"schemaVersion":1,"generation":{"thinkingMode":"minimal"}}"""
+        val xhighJson = """{"schemaVersion":1,"generation":{"thinkingMode":"xhigh"}}"""
+
+        val fromOff = AppJson.decodeFromString(AppSettings.serializer(), offJson)
+        assertEquals(ThinkingMode.LOW, fromOff.generation.thinkingMode)
+        assertEquals("KeepMe", fromOff.generation.globalSystemPrompt)
+
+        val fromAuto = AppJson.decodeFromString(AppSettings.serializer(), autoJson)
+        assertEquals(ThinkingMode.HIGH, fromAuto.generation.thinkingMode)
+        assertEquals("KeepMe2", fromAuto.generation.globalSystemPrompt)
+
+        val fromMinimal = AppJson.decodeFromString(AppSettings.serializer(), minimalJson)
+        assertEquals(ThinkingMode.LOW, fromMinimal.generation.thinkingMode)
+
+        val fromXHigh = AppJson.decodeFromString(AppSettings.serializer(), xhighJson)
+        assertEquals(ThinkingMode.XHIGH, fromXHigh.generation.thinkingMode)
     }
 
     @Test

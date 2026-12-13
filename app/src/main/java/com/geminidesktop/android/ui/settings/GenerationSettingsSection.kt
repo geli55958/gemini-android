@@ -2,8 +2,8 @@ package com.geminidesktop.android.ui.settings
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -154,7 +153,7 @@ fun GenerationSettingsSection(
             }
         }
 
-        // Thinking Mode (5 levels)
+        // Thinking Depth (4 levels aligned with Gemini API)
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = colors.bgSurface,
@@ -166,45 +165,50 @@ fun GenerationSettingsSection(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "默认思考模式",
+                    text = "默认思考深度",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                     color = colors.textPrimary
                 )
                 Text(
-                    text = "适用于支持深度推理的模型（如 Gemini 2.5 / o3 / DeepSeek-R1）。",
+                    text = "Gemini API 内置推理能力，无法关闭思考；超高 (XHigh) 仅 Gemini 4 Neon / Hydrogen 支持，其他模型将自动回退为高。",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary
                 )
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val options = listOf(
-                        ThinkingMode.OFF to "关闭",
-                        ThinkingMode.AUTO to "自动",
-                        ThinkingMode.LOW to "轻度",
-                        ThinkingMode.MEDIUM to "中等",
-                        ThinkingMode.HIGH to "深度"
+                        ThinkingMode.LOW to "低",
+                        ThinkingMode.MEDIUM to "中",
+                        ThinkingMode.HIGH to "高",
+                        ThinkingMode.XHIGH to "超高"
                     )
                     options.forEach { (mode, label) ->
                         val selected = generation.thinkingMode == mode
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(18.dp))
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(if (selected) colors.bgSurfaceActive else colors.bgSurfaceTonal)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (selected) colors.accentPrimary.copy(alpha = 0.45f) else colors.borderSubtle,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
                                 .clickable {
                                     onUpdateGeneration(generation.copy(thinkingMode = mode))
                                 }
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                .padding(vertical = 9.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                                 ),
-                                color = if (selected) colors.accentPrimary else colors.textSecondary
+                                color = if (selected) colors.accentPrimary else colors.textPrimary,
+                                maxLines = 1
                             )
                         }
                     }

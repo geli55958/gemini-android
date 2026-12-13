@@ -538,7 +538,7 @@ fun GeminiApp(
                         ) {
                             TopChatBar(
                                 modelName = uiState.activeModelDisplayName,
-                                thinkingMode = uiState.thinkingMode,
+                                thinkingMode = uiState.effectiveThinkingMode,
                                 userDisplayName = uiState.settings.profile.displayName,
                                 onOpenDrawer = {
                                     haptics.tap()
@@ -691,7 +691,7 @@ fun GeminiApp(
                 providers = uiState.providers,
                 activeProviderId = uiState.activeProviderId,
                 activeModelId = uiState.activeModelId,
-                thinkingMode = uiState.thinkingMode,
+                thinkingMode = uiState.effectiveThinkingMode,
                 onSelectModel = { providerId, modelId ->
                     viewModel.selectModelAndThinking(providerId = providerId, modelId = modelId)
                 },

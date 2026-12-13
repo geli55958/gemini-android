@@ -99,7 +99,7 @@ object DebugDemoSeeder {
                         maxContextTokens = 1_000_000,
                         maxOutputTokens = 65_536
                     ),
-                    defaultThinkingMode = ThinkingMode.AUTO
+                    defaultThinkingMode = null
                 ),
                 ModelConfig(
                     id = DEMO_MODEL_FLASH,
@@ -113,7 +113,7 @@ object DebugDemoSeeder {
                         maxContextTokens = 1_000_000,
                         maxOutputTokens = 65_536
                     ),
-                    defaultThinkingMode = ThinkingMode.AUTO
+                    defaultThinkingMode = null
                 )
             ),
             createdAt = now - 86_400_000L * 5,

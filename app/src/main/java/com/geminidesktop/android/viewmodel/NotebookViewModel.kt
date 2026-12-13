@@ -27,6 +27,7 @@ import com.geminidesktop.android.domain.model.SourceMessageRef
 import com.geminidesktop.android.domain.model.StreamChunkEvent
 import com.geminidesktop.android.domain.model.StreamPhase
 import com.geminidesktop.android.domain.model.ThinkingMode
+import com.geminidesktop.android.domain.model.ThinkingPolicy
 import com.geminidesktop.android.domain.model.TokenUsage
 import com.geminidesktop.android.domain.protocol.BranchResolver
 import com.geminidesktop.android.domain.protocol.ResolvedBranchItem
@@ -76,7 +77,7 @@ data class NotebookUiState(
     val settings: AppSettings = AppSettings(),
     val activeProviderId: String? = null,
     val activeModelId: String? = null,
-    val thinkingMode: ThinkingMode = ThinkingMode.AUTO,
+    val thinkingMode: ThinkingMode = ThinkingMode.HIGH,
     val errorBanner: ErrorBannerState? = null
 ) {
     val isStreaming: Boolean
@@ -137,7 +138,7 @@ class NotebookViewModel(
                     settings = settings,
                     activeProviderId = providerId,
                     activeModelId = modelId,
-                    thinkingMode = settings.generation.thinkingMode
+                    thinkingMode = ThinkingPolicy.coerceForModel(settings.generation.thinkingMode, modelId)
                 )
             }
         }
@@ -196,7 +197,7 @@ class NotebookViewModel(
                     settings = settings,
                     activeProviderId = providerId,
                     activeModelId = modelId,
-                    thinkingMode = settings.generation.thinkingMode,
+                    thinkingMode = ThinkingPolicy.coerceForModel(settings.generation.thinkingMode, modelId),
                     errorBanner = null
                 )
             }

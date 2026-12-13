@@ -9,6 +9,7 @@ import com.geminidesktop.android.domain.model.ModelConfig
 import com.geminidesktop.android.domain.model.StreamChunkEvent
 import com.geminidesktop.android.domain.model.StreamPhase
 import com.geminidesktop.android.domain.model.ThinkingMode
+import com.geminidesktop.android.domain.model.ThinkingPolicy
 import com.geminidesktop.android.domain.model.TokenUsage
 import com.geminidesktop.android.domain.protocol.ResolvedBranchItem
 import com.geminidesktop.android.domain.protocol.SseParser
@@ -69,7 +70,7 @@ data class OpenAiStreamRequest(
     val temperature: Double = 0.7,
     val topP: Double = 0.95,
     val maxOutputTokens: Int? = null,
-    val thinkingMode: ThinkingMode = ThinkingMode.AUTO,
+    val thinkingMode: ThinkingMode = ThinkingMode.HIGH,
     val attachmentResolver: suspend (Attachment) -> ResolvedAttachmentContent? = { null }
 )
 
@@ -129,9 +130,9 @@ class OpenAIClient(
             attachmentResolver = request.attachmentResolver
         )
 
-        val reasoningEffort = mapThinkingModeToReasoningEffort(request.thinkingMode)
+        val reasoningEffort = mapThinkingModeToReasoningEffort(request.thinkingMode, request.modelId)
         var includeStreamOptions = true
-        var includeReasoningEffort = reasoningEffort != null
+        var includeReasoningEffort = true
         var retriedFallback = false
 
         while (true) {
@@ -165,6 +166,7 @@ class OpenAIClient(
                             val lower = errorBody.lowercase()
                             val rejectsOptional = lower.contains("stream_options") ||
                                 lower.contains("reasoning_effort") ||
+                                lower.contains("xhigh") ||
                                 lower.contains("unknown") ||
                                 lower.contains("unrecognized") ||
                                 lower.contains("unsupported") ||
@@ -715,12 +717,13 @@ class OpenAIClient(
         }
     }
 
-    private fun mapThinkingModeToReasoningEffort(mode: ThinkingMode): String? = when (mode) {
-        ThinkingMode.LOW -> "low"
-        ThinkingMode.MEDIUM -> "medium"
-        ThinkingMode.HIGH -> "high"
-        ThinkingMode.OFF, ThinkingMode.AUTO -> null
-    }
+    private fun mapThinkingModeToReasoningEffort(mode: ThinkingMode, modelId: String): String =
+        when (ThinkingPolicy.coerceForModel(mode, modelId)) {
+            ThinkingMode.LOW -> "low"
+            ThinkingMode.MEDIUM -> "medium"
+            ThinkingMode.HIGH -> "high"
+            ThinkingMode.XHIGH -> "xhigh"
+        }
 
     private fun parseUsage(usageObj: JsonObject): TokenUsage? {
         val prompt = usageObj["prompt_tokens"]?.jsonPrimitive?.intOrNull
@@ -778,7 +781,10 @@ class OpenAIClient(
             lower.contains("r1") ||
             lower.contains("reasoner") ||
             lower.contains("thinking") ||
-            lower.contains("qwq")
+            lower.contains("qwq") ||
+            lower.contains("gemini-2.5") ||
+            lower.contains("gemini-3") ||
+            lower.contains("gemini-4")
         return ModelCapabilities(
             vision = vision,
             thinking = thinking

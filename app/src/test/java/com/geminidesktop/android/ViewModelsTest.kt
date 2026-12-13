@@ -31,6 +31,7 @@ import com.geminidesktop.android.domain.model.SearchHitKind
 import com.geminidesktop.android.domain.model.SearchScope
 import com.geminidesktop.android.domain.model.ThemeMode
 import com.geminidesktop.android.domain.model.ThinkingMode
+import com.geminidesktop.android.domain.model.ThinkingPolicy
 import com.geminidesktop.android.domain.model.UserProfile
 import com.geminidesktop.android.ui.drawer.DrawerChatFilter
 import com.geminidesktop.android.viewmodel.ChatViewModel
@@ -524,5 +525,73 @@ class ViewModelsTest {
         vm.clear()
         assertEquals("", vm.uiState.value.query)
         assertTrue(vm.uiState.value.results.isEmpty())
+    }
+
+    @Test
+    fun chatViewModel_alignsXHighSupportBetweenNeonHydrogenAndCarbonArgon() = runBlocking {
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH, ThinkingMode.XHIGH),
+            ThinkingPolicy.supportedModesFor("gemini-4-neon")
+        )
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH, ThinkingMode.XHIGH),
+            ThinkingPolicy.supportedModesFor("gemini-4-hydrogen")
+        )
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH),
+            ThinkingPolicy.supportedModesFor("gemini-4-carbon")
+        )
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH),
+            ThinkingPolicy.supportedModesFor("gemini-4-argon")
+        )
+
+        repository.saveProvider(
+            ProviderConfig(
+                id = "prov_g4",
+                name = "Google Gemini",
+                protocol = ProviderProtocol.GEMINI_NATIVE,
+                baseUrl = "https://generativelanguage.googleapis.com",
+                enabled = true,
+                apiKeyRef = "ref_g4",
+                models = listOf(
+                    ModelConfig(id = "gemini-4-neon", providerId = "prov_g4", displayName = "Gemini 4 Neon", enabled = true),
+                    ModelConfig(id = "gemini-4-hydrogen", providerId = "prov_g4", displayName = "Gemini 4 Hydrogen", enabled = true),
+                    ModelConfig(id = "gemini-4-carbon", providerId = "prov_g4", displayName = "Gemini 4 Carbon", enabled = true),
+                    ModelConfig(id = "gemini-4-argon", providerId = "prov_g4", displayName = "Gemini 4 Argon", enabled = true)
+                ),
+                createdAt = 1L,
+                updatedAt = 1L
+            ),
+            rawApiKey = "AIzaSyTestKey1234567890"
+        )
+
+        val vm = ChatViewModel(repository, streamManager, titleGenerator)
+        awaitCondition { vm.uiState.value.providers.size == 1 }
+
+        // Select Neon + XHIGH -> kept as XHIGH
+        vm.selectModelAndThinking(
+            providerId = "prov_g4",
+            modelId = "gemini-4-neon",
+            thinkingMode = ThinkingMode.XHIGH
+        )
+        assertEquals(ThinkingMode.XHIGH, vm.uiState.value.thinkingMode)
+        assertEquals(ThinkingMode.XHIGH, vm.uiState.value.effectiveThinkingMode)
+
+        // Switch to Carbon -> automatically coerces XHIGH to HIGH and persists
+        vm.selectModelAndThinking(
+            providerId = "prov_g4",
+            modelId = "gemini-4-carbon"
+        )
+        assertEquals(ThinkingMode.HIGH, vm.uiState.value.thinkingMode)
+        awaitCondition { runBlocking { repository.getSettings().generation.thinkingMode == ThinkingMode.HIGH } }
+
+        // Switch to Hydrogen + XHIGH -> allowed and kept as XHIGH
+        vm.selectModelAndThinking(
+            providerId = "prov_g4",
+            modelId = "gemini-4-hydrogen",
+            thinkingMode = ThinkingMode.XHIGH
+        )
+        assertEquals(ThinkingMode.XHIGH, vm.uiState.value.thinkingMode)
     }
 }

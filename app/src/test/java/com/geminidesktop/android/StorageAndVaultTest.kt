@@ -1,0 +1,241 @@
+package com.geminidesktop.android
+
+import com.geminidesktop.android.data.storage.AtomicFileStore
+import com.geminidesktop.android.data.storage.BackupImportMode
+import com.geminidesktop.android.data.storage.BackupService
+import com.geminidesktop.android.data.storage.BlobStore
+import com.geminidesktop.android.data.storage.InMemorySecretVault
+import com.geminidesktop.android.data.storage.LocalRepository
+import com.geminidesktop.android.data.storage.SearchEngine
+import com.geminidesktop.android.data.storage.SecretVault
+import com.geminidesktop.android.domain.model.AppSettings
+import com.geminidesktop.android.domain.model.GenerationDefaults
+import com.geminidesktop.android.domain.model.Message
+import com.geminidesktop.android.domain.model.MessageRole
+import com.geminidesktop.android.domain.model.MessageVersion
+import com.geminidesktop.android.domain.model.NotebookNoteOrigin
+import com.geminidesktop.android.domain.model.NotebookSource
+import com.geminidesktop.android.domain.model.NotebookSourceOrigin
+import com.geminidesktop.android.domain.model.ProviderConfig
+import com.geminidesktop.android.domain.model.ProviderProtocol
+import com.geminidesktop.android.domain.model.SearchHitKind
+import com.geminidesktop.android.domain.model.SearchScope
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class StorageAndVaultTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    @Test
+    fun atomicFileStore_writesReadsAndRecoversCleanly() {
+        val dir = tempFolder.newFolder("atomic")
+        val target = File(dir, "sample.json")
+        val settings = AppSettings(
+            generation = GenerationDefaults(globalSystemPrompt = "Be helpful", temperature = 0.42)
+        )
+
+        AtomicFileStore.writeJsonAtomic(target, settings)
+        assertTrue(target.exists())
+
+        val loaded = AtomicFileStore.readJsonOrNull<AppSettings>(target)
+        assertEquals(settings, loaded)
+
+        // Corrupt file should return null rather than crashing
+        target.writeText("{corrupt json")
+        assertNull(AtomicFileStore.readJsonOrNull<AppSettings>(target))
+    }
+
+    @Test
+    fun blobStore_deduplicatesAndGarbageCollects() = runTest {
+        val dir = tempFolder.newFolder("blobs")
+        val store = BlobStore(dir)
+
+        val data1 = "Hello Gemini Blob".toByteArray()
+        val data2 = "Orphan Blob".toByteArray()
+
+        val e1 = store.putBlob(data1, "text/plain", "a.txt", extractedText = "Hello Gemini Blob")
+        val e1Dup = store.putBlob(data1, "text/plain", "a-copy.txt")
+        val e2 = store.putBlob(data2, "text/plain", "orphan.txt", extractedText = "Orphan Blob")
+
+        assertEquals(e1.sha256, e1Dup.sha256)
+        assertArrayEquals(data1, store.readBytes(e1.sha256))
+        assertEquals("Hello Gemini Blob", store.readExtractedText(e1.sha256))
+
+        val removed = store.gcUnreferenced(setOf(e1.sha256))
+        assertEquals(1, removed)
+        assertTrue(store.hasBlob(e1.sha256))
+        assertFalse(store.hasBlob(e2.sha256))
+        assertNull(store.readExtractedText(e2.sha256))
+    }
+
+    @Test
+    fun secretVault_storesRetrievesAndMasksKeys() = runTest {
+        val vault = InMemorySecretVault()
+        assertFalse(vault.hasSecret("k1"))
+
+        vault.setSecret("k1", "AIzaSyD-1234567890-ABCD")
+        assertTrue(vault.hasSecret("k1"))
+        assertEquals("AIzaSyD-1234567890-ABCD", vault.getSecret("k1"))
+
+        assertEquals("AIza••••ABCD", SecretVault.maskApiKey("AIzaSyD-1234567890-ABCD"))
+        assertEquals("••••", SecretVault.maskApiKey("short"))
+        assertEquals("", SecretVault.maskApiKey("   "))
+
+        vault.deleteSecret("k1")
+        assertFalse(vault.hasSecret("k1"))
+        assertNull(vault.getSecret("k1"))
+    }
+
+    @Test
+    fun localRepository_crudAndCrashRecoveryIndexRebuild() = runTest {
+        val root = tempFolder.newFolder("repo")
+        val vault = InMemorySecretVault()
+        val blobs = BlobStore(root)
+        val repo = LocalRepository(root, vault, blobs)
+
+        val provider = repo.saveProvider(
+            ProviderConfig(
+                id = "p1",
+                name = "My Gemini",
+                protocol = ProviderProtocol.GEMINI_NATIVE,
+                baseUrl = "https://generativelanguage.googleapis.com",
+                apiKeyRef = "ref_p1",
+                createdAt = 1L,
+                updatedAt = 1L
+            ),
+            rawApiKey = "AIzaSyTestSecretKey9999"
+        )
+        assertTrue(provider.hasApiKey)
+        assertEquals("AIza••••9999", provider.apiKeyPreview)
+        assertEquals("AIzaSyTestSecretKey9999", vault.getSecret("ref_p1"))
+
+        val conv = repo.createConversation(title = "Architecture Chat")
+        val msg = Message(
+            id = "m1",
+            conversationId = conv.id,
+            role = MessageRole.USER,
+            versions = listOf(MessageVersion(id = "v1", content = "Explain atomic storage", createdAt = 10L, updatedAt = 10L)),
+            createdAt = 10L
+        )
+        repo.saveConversation(conv.copy(messages = listOf(msg)))
+        assertEquals(1, repo.listConversations().size)
+
+        // Simulate crash corruption of conversations_index.json
+        File(root, "conversations_index.json").writeText("CORRUPT!!!")
+        val rebuilt = repo.listConversations()
+        assertEquals(1, rebuilt.size)
+        assertEquals("Architecture Chat", rebuilt.first().title)
+    }
+
+    @Test
+    fun backupService_desktopSchemaV1RoundTripWithoutRawKeys() = runTest {
+        val root1 = tempFolder.newFolder("backup_src")
+        val vault1 = InMemorySecretVault()
+        val repo1 = LocalRepository(root1, vault1, BlobStore(root1))
+        val backup1 = BackupService(repo1)
+
+        repo1.saveSettings(
+            AppSettings(generation = GenerationDefaults(globalSystemPrompt = "Desktop Sync Prompt"))
+        )
+        repo1.saveProvider(
+            ProviderConfig(
+                id = "p_sync",
+                name = "OpenAI",
+                protocol = ProviderProtocol.OPENAI_COMPATIBLE,
+                baseUrl = "https://api.openai.com/v1",
+                apiKeyRef = "ref_openai",
+                createdAt = 1L,
+                updatedAt = 1L
+            ),
+            rawApiKey = "sk-SUPER-SECRET-KEY-DO-NOT-EXPORT"
+        )
+        repo1.createConversation(title = "Synced Chat")
+        repo1.createNotebook(title = "Synced Notebook")
+
+        val json = backup1.exportJson()
+        assertTrue(json.contains("\"schemaVersion\":1"))
+        assertFalse(json.contains("sk-SUPER-SECRET-KEY-DO-NOT-EXPORT"))
+
+        val root2 = tempFolder.newFolder("backup_dst")
+        val repo2 = LocalRepository(root2, InMemorySecretVault(), BlobStore(root2))
+        val backup2 = BackupService(repo2)
+
+        val result = backup2.importJson(json, BackupImportMode.REPLACE)
+        assertEquals(1, result.providersImported)
+        assertEquals(1, result.conversationsImported)
+        assertEquals(1, result.notebooksImported)
+        assertTrue(result.settingsRestored)
+        assertEquals("Desktop Sync Prompt", repo2.getSettings().generation.globalSystemPrompt)
+        assertFalse(repo2.getProvider("p_sync")!!.hasApiKey)
+    }
+
+    @Test
+    fun searchEngine_coversAllFiveScopes() = runTest {
+        val root = tempFolder.newFolder("search")
+        val blobs = BlobStore(root)
+        val repo = LocalRepository(root, InMemorySecretVault(), blobs)
+        val engine = SearchEngine(repo, blobs)
+
+        val conv = repo.createConversation(title = "Nebula Discussion")
+        repo.saveConversation(
+            conv.copy(
+                messages = listOf(
+                    Message(
+                        id = "m1",
+                        conversationId = conv.id,
+                        role = MessageRole.USER,
+                        versions = listOf(
+                            MessageVersion(
+                                id = "v1",
+                                content = "Tell me about Nebula physics",
+                                createdAt = 1L,
+                                updatedAt = 1L
+                            )
+                        ),
+                        createdAt = 1L
+                    )
+                )
+            )
+        )
+
+        val nb = repo.createNotebook(title = "Nebula Notebook")
+        repo.addSource(
+            notebookId = nb.id,
+            source = NotebookSource(
+                id = "src1",
+                notebookId = nb.id,
+                title = "Nebula Source",
+                origin = NotebookSourceOrigin.TEXT,
+                inlineText = "Nebula star formation details",
+                createdAt = 1L,
+                updatedAt = 1L
+            )
+        )
+        repo.createNote(
+            notebookId = nb.id,
+            title = "Nebula Note",
+            content = "Key Nebula takeaway",
+            origin = NotebookNoteOrigin.MANUAL
+        )
+
+        assertTrue(engine.search("Nebula", SearchScope.CONVERSATIONS).any { it.kind == SearchHitKind.CONVERSATION })
+        assertTrue(engine.search("Nebula", SearchScope.MESSAGES).any { it.kind == SearchHitKind.MESSAGE })
+        assertTrue(engine.search("Nebula", SearchScope.NOTEBOOKS).any { it.kind == SearchHitKind.NOTEBOOK })
+        val snHits = engine.search("Nebula", SearchScope.SOURCES_NOTES)
+        assertTrue(snHits.any { it.kind == SearchHitKind.SOURCE })
+        assertTrue(snHits.any { it.kind == SearchHitKind.NOTE })
+
+        val allHits = engine.search("Nebula", SearchScope.ALL)
+        assertTrue(allHits.size >= 5)
+    }
+}

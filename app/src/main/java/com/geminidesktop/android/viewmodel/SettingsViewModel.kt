@@ -1,0 +1,414 @@
+package com.geminidesktop.android.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.geminidesktop.android.data.api.ConnectionTestResult
+import com.geminidesktop.android.data.api.GeminiClient
+import com.geminidesktop.android.data.api.OpenAIClient
+import com.geminidesktop.android.data.storage.BackupImportMode
+import com.geminidesktop.android.data.storage.BackupService
+import com.geminidesktop.android.data.storage.BlobStore
+import com.geminidesktop.android.data.storage.LocalRepository
+import com.geminidesktop.android.domain.model.AppSettings
+import com.geminidesktop.android.domain.model.FontSizeScale
+import com.geminidesktop.android.domain.model.GenerationDefaults
+import com.geminidesktop.android.domain.model.GlowIntensity
+import com.geminidesktop.android.domain.model.ModelConfig
+import com.geminidesktop.android.domain.model.ProviderConfig
+import com.geminidesktop.android.domain.model.ProviderProtocol
+import com.geminidesktop.android.domain.model.ThemeMode
+import com.geminidesktop.android.domain.model.UserProfile
+import java.util.UUID
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class StorageStats(
+    val conversationCount: Int = 0,
+    val notebookCount: Int = 0,
+    val providerCount: Int = 0,
+    val blobCount: Int = 0,
+    val blobTotalBytes: Long = 0L
+)
+
+data class SaveProviderInput(
+    val id: String? = null,
+    val name: String,
+    val protocol: ProviderProtocol,
+    val baseUrl: String,
+    val enabled: Boolean = true,
+    val rawApiKey: String? = null,
+    val clearApiKey: Boolean = false,
+    val customHeaders: Map<String, String>? = null,
+    val models: List<ModelConfig> = emptyList()
+)
+
+data class SettingsUiState(
+    val settings: AppSettings = AppSettings(),
+    val providers: List<ProviderConfig> = emptyList(),
+    val storageStats: StorageStats? = null,
+    val testResult: ConnectionTestResult? = null,
+    val isTestingConnection: Boolean = false,
+    val isFetchingModels: Boolean = false,
+    val statusMessage: String? = null
+)
+
+class SettingsViewModel(
+    private val repository: LocalRepository,
+    private val blobStore: BlobStore,
+    private val backupService: BackupService,
+    private val geminiClient: GeminiClient = GeminiClient(),
+    private val openAIClient: OpenAIClient = OpenAIClient()
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(SettingsUiState())
+    val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+
+    init {
+        reload()
+    }
+
+    fun reload() {
+        viewModelScope.launch {
+            runCatching {
+                val settings = repository.getSettings()
+                val providers = repository.listProviders()
+                val conversations = repository.listConversations()
+                val notebooks = repository.listNotebooks()
+                val blobStats = blobStore.computeStats()
+                val stats = StorageStats(
+                    conversationCount = conversations.size,
+                    notebookCount = notebooks.size,
+                    providerCount = providers.size,
+                    blobCount = blobStats.blobCount,
+                    blobTotalBytes = blobStats.totalBytes
+                )
+                _uiState.update {
+                    it.copy(
+                        settings = settings,
+                        providers = providers,
+                        storageStats = stats
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(statusMessage = "加载设置失败：${err.message ?: "未知错误"}")
+                }
+            }
+        }
+    }
+
+    fun clearStatusMessage() {
+        _uiState.update { it.copy(statusMessage = null) }
+    }
+
+    fun clearTestResult() {
+        _uiState.update { it.copy(testResult = null) }
+    }
+
+    fun saveProvider(input: SaveProviderInput) {
+        viewModelScope.launch {
+            runCatching {
+                val now = System.currentTimeMillis()
+                val existing = input.id?.let { id -> _uiState.value.providers.firstOrNull { it.id == id } }
+                val providerId = existing?.id ?: "prov_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+                val normalizedModels = input.models.map { model ->
+                    model.copy(providerId = providerId)
+                }
+                val config = ProviderConfig(
+                    id = providerId,
+                    name = input.name.trim().ifBlank { "未命名提供方" },
+                    protocol = input.protocol,
+                    baseUrl = input.baseUrl.trim(),
+                    enabled = input.enabled,
+                    apiKeyRef = existing?.apiKeyRef ?: "provider_$providerId",
+                    hasApiKey = false,
+                    apiKeyPreview = "",
+                    customHeaders = input.customHeaders?.takeIf { it.isNotEmpty() },
+                    models = normalizedModels,
+                    createdAt = existing?.createdAt ?: now,
+                    updatedAt = now
+                )
+                repository.saveProvider(
+                    provider = config,
+                    rawApiKey = input.rawApiKey?.trim()?.takeIf { it.isNotEmpty() },
+                    clearApiKey = input.clearApiKey
+                )
+
+                val currentSettings = repository.getSettings()
+                if (currentSettings.activeProviderId == null && normalizedModels.any { it.enabled }) {
+                    val firstModel = normalizedModels.first { it.enabled }
+                    repository.updateSettings {
+                        it.copy(
+                            activeProviderId = providerId,
+                            activeModelId = firstModel.id
+                        )
+                    }
+                }
+
+                reload()
+                _uiState.update { it.copy(statusMessage = "已保存提供方「${config.name}」") }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(statusMessage = "保存提供方失败：${err.message ?: "未知错误"}")
+                }
+            }
+        }
+    }
+
+    fun deleteProvider(id: String) {
+        viewModelScope.launch {
+            runCatching {
+                repository.deleteProvider(id)
+                val settings = repository.getSettings()
+                if (settings.activeProviderId == id) {
+                    val remaining = repository.listProviders()
+                    val fallbackProvider = remaining.firstOrNull { p -> p.enabled && p.models.any { it.enabled } }
+                    val fallbackModel = fallbackProvider?.models?.firstOrNull { it.enabled }
+                    repository.updateSettings {
+                        it.copy(
+                            activeProviderId = fallbackProvider?.id,
+                            activeModelId = fallbackModel?.id
+                        )
+                    }
+                }
+                reload()
+                _uiState.update { it.copy(statusMessage = "已删除提供方") }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(statusMessage = "删除提供方失败：${err.message ?: "未知错误"}")
+                }
+            }
+        }
+    }
+
+    fun testConnection(
+        protocol: ProviderProtocol,
+        baseUrl: String,
+        draftApiKey: String?,
+        existingProviderId: String?,
+        customHeaders: Map<String, String>? = null
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isTestingConnection = true, testResult = null) }
+            val result = runCatching {
+                val resolvedKey = resolveEffectiveKey(draftApiKey, existingProviderId)
+                when (protocol) {
+                    ProviderProtocol.GEMINI_NATIVE -> {
+                        if (resolvedKey.isNullOrBlank()) {
+                            ConnectionTestResult(
+                                ok = false,
+                                latencyMs = 0L,
+                                message = "Gemini 原生接口需要填写 API Key",
+                                errorCode = "PROVIDER_AUTH_ERROR"
+                            )
+                        } else {
+                            val r = geminiClient.testConnection(
+                                baseUrl = baseUrl.trim(),
+                                apiKey = resolvedKey,
+                                customHeaders = customHeaders
+                            )
+                            ConnectionTestResult(
+                                ok = r.ok,
+                                latencyMs = r.latencyMs,
+                                modelCount = r.modelCount,
+                                message = if (r.ok) "连接成功，发现 ${r.modelCount} 个模型" else (r.errorMessage ?: "连接失败"),
+                                errorCode = r.errorCode
+                            )
+                        }
+                    }
+
+                    ProviderProtocol.OPENAI_COMPATIBLE -> {
+                        openAIClient.testConnection(
+                            baseUrl = baseUrl.trim(),
+                            apiKey = resolvedKey,
+                            customHeaders = customHeaders
+                        )
+                    }
+                }
+            }.getOrElse { err ->
+                ConnectionTestResult(
+                    ok = false,
+                    latencyMs = 0L,
+                    message = err.message ?: "连接测试失败",
+                    errorCode = "PROVIDER_NETWORK_ERROR"
+                )
+            }
+            _uiState.update {
+                it.copy(
+                    isTestingConnection = false,
+                    testResult = result
+                )
+            }
+        }
+    }
+
+    suspend fun fetchModels(
+        protocol: ProviderProtocol,
+        baseUrl: String,
+        draftApiKey: String?,
+        existingProviderId: String?,
+        customHeaders: Map<String, String>? = null
+    ): Result<List<ModelConfig>> {
+        _uiState.update { it.copy(isFetchingModels = true) }
+        val result = runCatching {
+            val resolvedKey = resolveEffectiveKey(draftApiKey, existingProviderId)
+            val providerId = existingProviderId.orEmpty()
+            when (protocol) {
+                ProviderProtocol.GEMINI_NATIVE -> {
+                    require(!resolvedKey.isNullOrBlank()) { "Gemini 原生接口需要填写 API Key" }
+                    geminiClient.listModels(
+                        baseUrl = baseUrl.trim(),
+                        apiKey = resolvedKey,
+                        providerId = providerId,
+                        customHeaders = customHeaders
+                    )
+                }
+
+                ProviderProtocol.OPENAI_COMPATIBLE -> {
+                    openAIClient.listModels(
+                        baseUrl = baseUrl.trim(),
+                        apiKey = resolvedKey,
+                        providerId = providerId,
+                        customHeaders = customHeaders
+                    ).getOrThrow()
+                }
+            }
+        }
+        _uiState.update { state ->
+            state.copy(
+                isFetchingModels = false,
+                statusMessage = result.fold(
+                    onSuccess = { list -> "已拉取 ${list.size} 个模型" },
+                    onFailure = { err -> "拉取模型失败：${err.message ?: "未知错误"}" }
+                )
+            )
+        }
+        return result
+    }
+
+    private suspend fun resolveEffectiveKey(
+        draftApiKey: String?,
+        existingProviderId: String?
+    ): String? {
+        val trimmedDraft = draftApiKey?.trim()
+        if (!trimmedDraft.isNullOrEmpty()) return trimmedDraft
+        if (!existingProviderId.isNullOrBlank()) {
+            return repository.resolveApiKey(existingProviderId)
+        }
+        return null
+    }
+
+    fun updateTheme(theme: ThemeMode) {
+        updateSettings { it.copy(theme = theme) }
+    }
+
+    fun updateFontSize(fontSize: FontSizeScale) {
+        updateSettings { it.copy(fontSize = fontSize) }
+    }
+
+    fun updateGlowIntensity(glowIntensity: GlowIntensity) {
+        updateSettings { it.copy(glowIntensity = glowIntensity) }
+    }
+
+    fun updateProfile(profile: UserProfile) {
+        updateSettings { it.copy(profile = profile) }
+    }
+
+    fun updateGeneration(generation: GenerationDefaults) {
+        updateSettings { it.copy(generation = generation) }
+    }
+
+    private fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        viewModelScope.launch {
+            runCatching {
+                val updated = repository.updateSettings(transform)
+                _uiState.update { it.copy(settings = updated) }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(statusMessage = "更新设置失败：${err.message ?: "未知错误"}")
+                }
+            }
+        }
+    }
+
+    suspend fun exportBackupJson(): String {
+        return backupService.exportJson()
+    }
+
+    fun importBackupJson(json: String, mode: BackupImportMode) {
+        viewModelScope.launch {
+            runCatching {
+                val res = backupService.importJson(json, mode)
+                reload()
+                val modeLabel = if (mode == BackupImportMode.MERGE) "合并" else "覆盖"
+                _uiState.update {
+                    it.copy(
+                        statusMessage = "已${modeLabel}导入：${res.providersImported} 个提供方、${res.conversationsImported} 个对话、${res.notebooksImported} 个笔记本"
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(statusMessage = "导入备份失败：${err.message ?: "JSON 格式无效"}")
+                }
+            }
+        }
+    }
+
+    fun cleanUnreferencedBlobs() {
+        viewModelScope.launch {
+            runCatching {
+                val removed = repository.runBlobGc()
+                reload()
+                _uiState.update {
+                    it.copy(statusMessage = if (removed > 0) "已清理 $removed 个未引用附件缓存" else "没有需要清理的未引用附件缓存")
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(statusMessage = "清理缓存失败：${err.message ?: "未知错误"}")
+                }
+            }
+        }
+    }
+
+    fun clearAllData() {
+        viewModelScope.launch {
+            runCatching {
+                repository.clearAllData(clearSecrets = false)
+                reload()
+                _uiState.update {
+                    it.copy(statusMessage = "已清空全部对话、笔记本与本地缓存")
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(statusMessage = "清空数据失败：${err.message ?: "未知错误"}")
+                }
+            }
+        }
+    }
+
+    class Factory(
+        private val repository: LocalRepository,
+        private val blobStore: BlobStore,
+        private val backupService: BackupService,
+        private val geminiClient: GeminiClient = GeminiClient(),
+        private val openAIClient: OpenAIClient = OpenAIClient()
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            if (modelClass.isAssignableFrom(SettingsViewModel::class.java)) {
+                return SettingsViewModel(
+                    repository = repository,
+                    blobStore = blobStore,
+                    backupService = backupService,
+                    geminiClient = geminiClient,
+                    openAIClient = openAIClient
+                ) as T
+            }
+            throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
+        }
+    }
+}

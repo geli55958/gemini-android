@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="24"
+        android:translateY="24"
+        android:scaleX="2.5"
+        android:scaleY="2.5">
+        <!-- Top lobe (Red #EA4335) -->
+        <path
+            android:fillColor="#EA4335"
+            android:pathData="M12,1 C12.35,7.35 16.65,11.65 23,12 L12,12 L1,12 C7.35,11.65 11.65,7.35 12,1 Z" />
+        <!-- Left lobe (Yellow #FBBC04) -->
+        <path
+            android:fillColor="#FBBC04"
+            android:pathData="M1,12 C7.35,11.65 11.65,7.35 12,1 L12,12 L12,23 C11.65,16.65 7.35,12.35 1,12 Z" />
+        <!-- Bottom lobe (Green #34A853) -->
+        <path
+            android:fillColor="#34A853"
+            android:pathData="M12,23 C11.65,16.65 7.35,12.35 1,12 L12,12 L23,12 C16.65,12.35 12.35,16.65 12,23 Z" />
+        <!-- Right lobe (Blue #4285F4) -->
+        <path
+            android:fillColor="#4285F4"
+            android:pathData="M23,12 C16.65,12.35 12.35,16.65 12,23 L12,12 L12,1 C12.35,7.35 16.65,11.65 23,12 Z" />
+    </group>
+</vector>

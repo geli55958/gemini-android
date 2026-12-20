@@ -65,19 +65,25 @@ fun FloatingComposer(
     modifier: Modifier = Modifier,
     placeholder: String = "问问 Gemini",
     sendOnEnter: Boolean = false,
+    topBarContent: (@Composable () -> Unit)? = null,
     attachmentStrip: (@Composable () -> Unit)? = null
 ) {
     val colors = GeminiTheme.colors
     val composerShape = RoundedCornerShape(32.dp)
     val shadowTint = if (colors.isDark) Color.Black else Color(0xFF3882D6)
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .imePadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp)
     ) {
+        if (topBarContent != null) {
+            Box(modifier = Modifier.padding(bottom = 8.dp)) {
+                topBarContent()
+            }
+        }
         Surface(
             modifier = Modifier
                 .fillMaxWidth()

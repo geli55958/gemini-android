@@ -6,11 +6,18 @@ import androidx.lifecycle.viewModelScope
 import com.geminidesktop.android.data.api.ConnectionTestResult
 import com.geminidesktop.android.data.api.GeminiClient
 import com.geminidesktop.android.data.api.OpenAIClient
+import com.geminidesktop.android.data.search.cn.CnEngineDiagnostics
+import com.geminidesktop.android.data.search.cn.CnEngineStatus
+import com.geminidesktop.android.data.search.cn.CnHttpClient
+import com.geminidesktop.android.data.search.cn.CooldownStore
 import com.geminidesktop.android.data.storage.BackupImportMode
 import com.geminidesktop.android.data.storage.BackupService
 import com.geminidesktop.android.data.storage.BlobStore
 import com.geminidesktop.android.data.storage.LocalRepository
 import com.geminidesktop.android.domain.model.AppSettings
+import com.geminidesktop.android.domain.model.CnEngineId
+import com.geminidesktop.android.domain.model.CnSearchMode
+import com.geminidesktop.android.domain.model.CnSearchSettings
 import com.geminidesktop.android.domain.model.FontSizeScale
 import com.geminidesktop.android.domain.model.GenerationDefaults
 import com.geminidesktop.android.domain.model.GlowIntensity
@@ -53,6 +60,8 @@ data class SettingsUiState(
     val testResult: ConnectionTestResult? = null,
     val isTestingConnection: Boolean = false,
     val isFetchingModels: Boolean = false,
+    val cnEngineStatuses: List<CnEngineStatus> = emptyList(),
+    val cnResetConfirmed: Boolean = false,
     val statusMessage: String? = null
 )
 
@@ -61,7 +70,10 @@ class SettingsViewModel(
     private val blobStore: BlobStore,
     private val backupService: BackupService,
     private val geminiClient: GeminiClient = GeminiClient(),
-    private val openAIClient: OpenAIClient = OpenAIClient()
+    private val openAIClient: OpenAIClient = OpenAIClient(),
+    private val cnCooldownStore: CooldownStore = CooldownStore(),
+    private val cnHttpClient: CnHttpClient = CnHttpClient(),
+    private val onResetCnRuntime: (() -> Unit)? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -90,7 +102,9 @@ class SettingsViewModel(
                     it.copy(
                         settings = settings,
                         providers = providers,
-                        storageStats = stats
+                        storageStats = stats,
+                        cnEngineStatuses = CnEngineDiagnostics.snapshot(settings.cnSearch, cnCooldownStore),
+                        cnResetConfirmed = false
                     )
                 }
             }.onFailure { err ->
@@ -322,11 +336,54 @@ class SettingsViewModel(
         updateSettings { it.copy(generation = generation) }
     }
 
+    fun updateCnSearchMode(mode: CnSearchMode) {
+        updateSettings { it.copy(cnSearch = it.cnSearch.copy(mode = mode)) }
+    }
+
+    fun setCnEngineEnabled(engine: CnEngineId, enabled: Boolean) {
+        updateSettings { it.copy(cnSearch = it.cnSearch.withEngineEnabled(engine, enabled)) }
+    }
+
+    fun updateCnSearchTimeout(timeoutMs: Long) {
+        val clamped = timeoutMs.coerceIn(CnSearchSettings.MIN_TIMEOUT_MS, CnSearchSettings.MAX_TIMEOUT_MS)
+        updateSettings { it.copy(cnSearch = it.cnSearch.copy(timeoutMs = clamped)) }
+    }
+
+    fun refreshCnEngineStatuses() {
+        _uiState.update { s ->
+            s.copy(
+                cnEngineStatuses = CnEngineDiagnostics.snapshot(s.settings.cnSearch, cnCooldownStore)
+            )
+        }
+    }
+
+    fun resetCnSearchState() {
+        val resetAction = onResetCnRuntime
+        if (resetAction != null) {
+            resetAction()
+        } else {
+            cnCooldownStore.resetAll()
+            cnHttpClient.clearCookies()
+        }
+        _uiState.update { s ->
+            s.copy(
+                cnEngineStatuses = CnEngineDiagnostics.snapshot(s.settings.cnSearch, cnCooldownStore),
+                cnResetConfirmed = true,
+                statusMessage = "已重置所有引擎冷却状态与 Cookie"
+            )
+        }
+    }
+
     private fun updateSettings(transform: (AppSettings) -> AppSettings) {
         viewModelScope.launch {
             runCatching {
                 val updated = repository.updateSettings(transform)
-                _uiState.update { it.copy(settings = updated) }
+                _uiState.update {
+                    it.copy(
+                        settings = updated,
+                        cnEngineStatuses = CnEngineDiagnostics.snapshot(updated.cnSearch, cnCooldownStore)
+                    )
+                }
             }.onFailure { err ->
                 _uiState.update {
                     it.copy(statusMessage = "更新设置失败：${err.message ?: "未知错误"}")
@@ -395,7 +452,10 @@ class SettingsViewModel(
         private val blobStore: BlobStore,
         private val backupService: BackupService,
         private val geminiClient: GeminiClient = GeminiClient(),
-        private val openAIClient: OpenAIClient = OpenAIClient()
+        private val openAIClient: OpenAIClient = OpenAIClient(),
+        private val cnCooldownStore: CooldownStore = CooldownStore(),
+        private val cnHttpClient: CnHttpClient = CnHttpClient(),
+        private val onResetCnRuntime: (() -> Unit)? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -405,7 +465,10 @@ class SettingsViewModel(
                     blobStore = blobStore,
                     backupService = backupService,
                     geminiClient = geminiClient,
-                    openAIClient = openAIClient
+                    openAIClient = openAIClient,
+                    cnCooldownStore = cnCooldownStore,
+                    cnHttpClient = cnHttpClient,
+                    onResetCnRuntime = onResetCnRuntime
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

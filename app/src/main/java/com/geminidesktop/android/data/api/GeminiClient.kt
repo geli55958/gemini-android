@@ -108,9 +108,11 @@ class GeminiClient(
         }
 
         fun thinkingBudgetFor(mode: ThinkingMode): Int = when (mode) {
+            ThinkingMode.NONE -> 0
+            ThinkingMode.MINIMAL -> 512
             ThinkingMode.LOW -> 1024
             ThinkingMode.MEDIUM -> 8192
-            ThinkingMode.HIGH, ThinkingMode.XHIGH -> 24576
+            ThinkingMode.HIGH, ThinkingMode.XHIGH, ThinkingMode.MAX -> 24576
         }
 
         fun thinkingLevelFor(mode: ThinkingMode, modelId: String): String =
@@ -168,8 +170,9 @@ class GeminiClient(
 
         val url = UrlNormalizer.geminiStreamGenerateUrl(request.baseUrl, request.modelId)
         var effectiveThinkingMode = ThinkingPolicy.coerceForModel(request.thinkingMode, request.modelId)
-        var includeThinking = true
-        var downgradedFromXHigh = false
+        var includeThinking = !(effectiveThinkingMode == ThinkingMode.NONE &&
+            !ThinkingPolicy.supportsGeminiThinkingBudgetZero(request.modelId))
+        var downgradedThinkingLevel = false
         var retriedWithoutThinking = false
 
         while (true) {
@@ -202,15 +205,22 @@ class GeminiClient(
                     if (!response.isSuccessful) {
                         val errBody = response.body?.string().orEmpty()
                         if (response.code == 400 && includeThinking) {
-                            if (effectiveThinkingMode == ThinkingMode.XHIGH &&
-                                !downgradedFromXHigh &&
+                            if (!downgradedThinkingLevel &&
                                 (errBody.contains("xhigh", ignoreCase = true) ||
+                                    errBody.contains("minimal", ignoreCase = true) ||
                                     errBody.contains("thinkingLevel", ignoreCase = true) ||
                                     errBody.contains("thinking_level", ignoreCase = true))
                             ) {
-                                downgradedFromXHigh = true
-                                effectiveThinkingMode = ThinkingMode.HIGH
-                                continue
+                                if (effectiveThinkingMode == ThinkingMode.XHIGH) {
+                                    downgradedThinkingLevel = true
+                                    effectiveThinkingMode = ThinkingMode.HIGH
+                                    continue
+                                }
+                                if (effectiveThinkingMode == ThinkingMode.MINIMAL) {
+                                    downgradedThinkingLevel = true
+                                    effectiveThinkingMode = ThinkingMode.LOW
+                                    continue
+                                }
                             }
                             if (!retriedWithoutThinking &&
                                 (errBody.contains("thinkingConfig", ignoreCase = true) ||
@@ -672,7 +682,7 @@ class GeminiClient(
                 if (maxOutputTokens != null) put("maxOutputTokens", maxOutputTokens)
                 if (includeThinking) {
                     putJsonObject("thinkingConfig") {
-                        if (includeThoughts) {
+                        if (includeThoughts && thinkingMode != ThinkingMode.NONE) {
                             put("includeThoughts", true)
                         }
                         if (ThinkingPolicy.usesGeminiThinkingLevel(modelId)) {

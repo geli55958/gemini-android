@@ -463,4 +463,124 @@ class ApiClientsTest {
         ).toList().filterIsInstance<StreamChunkEvent.Error>().first()
         assertEquals(429, err429.statusCode)
     }
+
+    @Test
+    fun geminiClient_supportsHeliumMinimalXHighAndNoneHandling() = runTest {
+        val capturedBodies = mutableMapOf<String, String>()
+        listOf("gemini-4-helium", "gemini-2.5-flash", "gemini-2.0-flash").forEach { modelId ->
+            server.route("/v1beta/models/$modelId:streamGenerateContent") { req ->
+                capturedBodies[modelId] = req.body
+                val sse = "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"OK\"}]}}]}\n\n".toByteArray()
+                MockResponse(statusCode = 200, contentType = "text/event-stream", body = sse)
+            }
+        }
+
+        // Helium + MINIMAL -> sends thinkingLevel MINIMAL and omits sampling params
+        geminiClient.streamChat(
+            GeminiChatRequest(
+                requestId = "req-helium-min",
+                providerId = "p1",
+                baseUrl = server.baseUrl,
+                apiKey = "test-key",
+                modelId = "gemini-4-helium",
+                turns = listOf(GeminiChatTurn(MessageRole.USER, "Hi")),
+                temperature = 0.7,
+                topP = 0.95,
+                thinkingMode = ThinkingMode.MINIMAL
+            )
+        ).toList()
+        val heliumMinBody = capturedBodies["gemini-4-helium"].orEmpty()
+        assertTrue(heliumMinBody.contains("\"thinkingLevel\":\"MINIMAL\""))
+        assertTrue(heliumMinBody.contains("\"includeThoughts\":true"))
+        assertFalse(heliumMinBody.contains("\"temperature\""))
+        assertFalse(heliumMinBody.contains("\"topP\""))
+
+        // Helium + XHIGH -> sends thinkingLevel XHIGH
+        geminiClient.streamChat(
+            GeminiChatRequest(
+                requestId = "req-helium-xhigh",
+                providerId = "p1",
+                baseUrl = server.baseUrl,
+                apiKey = "test-key",
+                modelId = "gemini-4-helium",
+                turns = listOf(GeminiChatTurn(MessageRole.USER, "Hi")),
+                thinkingMode = ThinkingMode.XHIGH
+            )
+        ).toList()
+        assertTrue(capturedBodies["gemini-4-helium"].orEmpty().contains("\"thinkingLevel\":\"XHIGH\""))
+
+        // Gemini 2.5 Flash + NONE -> sends thinkingBudget 0 and omits includeThoughts
+        geminiClient.streamChat(
+            GeminiChatRequest(
+                requestId = "req-25flash-none",
+                providerId = "p1",
+                baseUrl = server.baseUrl,
+                apiKey = "test-key",
+                modelId = "gemini-2.5-flash",
+                turns = listOf(GeminiChatTurn(MessageRole.USER, "Hi")),
+                thinkingMode = ThinkingMode.NONE
+            )
+        ).toList()
+        val flash25Body = capturedBodies["gemini-2.5-flash"].orEmpty()
+        assertTrue(flash25Body.contains("\"thinkingBudget\":0"))
+        assertFalse(flash25Body.contains("includeThoughts"))
+
+        // Gemini 2.0 Flash + HIGH -> coerces to NONE and omits thinkingConfig
+        geminiClient.streamChat(
+            GeminiChatRequest(
+                requestId = "req-20flash-high",
+                providerId = "p1",
+                baseUrl = server.baseUrl,
+                apiKey = "test-key",
+                modelId = "gemini-2.0-flash",
+                turns = listOf(GeminiChatTurn(MessageRole.USER, "Hi")),
+                thinkingMode = ThinkingMode.HIGH
+            )
+        ).toList()
+        assertFalse(capturedBodies["gemini-2.0-flash"].orEmpty().contains("thinkingConfig"))
+    }
+
+    @Test
+    fun openAiClient_mapsReasoningEffortForMiniMaxDeepSeekAndNonReasoningModels() = runTest {
+        val capturedBodies = mutableListOf<String>()
+        server.route("/v1/chat/completions") { req ->
+            capturedBodies += req.body
+            val sse = "data: {\"choices\":[{\"delta\":{\"content\":\"OK\"}}]}\n\ndata: [DONE]\n\n".toByteArray()
+            MockResponse(statusCode = 200, contentType = "text/event-stream", body = sse)
+        }
+
+        val ver = MessageVersion(id = "v1", content = "Hi", createdAt = 1L, updatedAt = 1L)
+        val item = ResolvedBranchItem(
+            message = Message(id = "m1", conversationId = "c1", role = MessageRole.USER, versions = listOf(ver), createdAt = 1L),
+            activeVersion = ver,
+            versionIndex = 0,
+            versionCount = 1
+        )
+
+        suspend fun send(modelId: String, mode: ThinkingMode): String {
+            capturedBodies.clear()
+            openAiClient.streamChat(
+                OpenAiStreamRequest(
+                    requestId = "oa-$modelId-${mode.wireValue}",
+                    baseUrl = server.baseUrl,
+                    apiKey = "test-key",
+                    modelId = modelId,
+                    branchItems = listOf(item),
+                    thinkingMode = mode
+                )
+            ).toList()
+            return capturedBodies.lastOrNull().orEmpty()
+        }
+
+        assertTrue(send("MiniMax-M4", ThinkingMode.XHIGH).contains("\"reasoning_effort\":\"xhigh\""))
+        assertTrue(send("MiniMax-M4", ThinkingMode.MAX).contains("\"reasoning_effort\":\"max\""))
+
+        assertTrue(send("deepseek-v4-pro", ThinkingMode.HIGH).contains("\"reasoning_effort\":\"high\""))
+        assertTrue(send("deepseek-v4-pro", ThinkingMode.MAX).contains("\"reasoning_effort\":\"max\""))
+        assertTrue(send("deepseek-v4-pro", ThinkingMode.NONE).contains("\"reasoning_effort\":\"none\""))
+        assertTrue(send("deepseek-v4-pro", ThinkingMode.XHIGH).contains("\"reasoning_effort\":\"high\""))
+        assertTrue(send("deepseek-v4-pro", ThinkingMode.MEDIUM).contains("\"reasoning_effort\":\"high\""))
+
+        assertFalse(send("gpt-4o", ThinkingMode.HIGH).contains("reasoning_effort"))
+    }
 }

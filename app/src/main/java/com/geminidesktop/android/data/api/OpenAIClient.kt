@@ -132,7 +132,7 @@ class OpenAIClient(
 
         val reasoningEffort = mapThinkingModeToReasoningEffort(request.thinkingMode, request.modelId)
         var includeStreamOptions = true
-        var includeReasoningEffort = true
+        var includeReasoningEffort = reasoningEffort != null
         var retriedFallback = false
 
         while (true) {
@@ -166,7 +166,10 @@ class OpenAIClient(
                             val lower = errorBody.lowercase()
                             val rejectsOptional = lower.contains("stream_options") ||
                                 lower.contains("reasoning_effort") ||
+                                lower.contains("reasoning") ||
+                                lower.contains("effort") ||
                                 lower.contains("xhigh") ||
+                                lower.contains("minimal") ||
                                 lower.contains("unknown") ||
                                 lower.contains("unrecognized") ||
                                 lower.contains("unsupported") ||
@@ -540,8 +543,8 @@ class OpenAIClient(
                 val contentParts = mutableListOf<JsonObject>()
                 val textBuffer = StringBuilder()
 
-                if (version.content.isNotBlank()) {
-                    textBuffer.append(version.content)
+                if (version.effectiveApiContent.isNotBlank()) {
+                    textBuffer.append(version.effectiveApiContent)
                 }
 
                 for (att in attachments) {
@@ -631,7 +634,7 @@ class OpenAIClient(
             } else {
                 add(buildJsonObject {
                     put("role", role)
-                    put("content", version.content)
+                    put("content", version.effectiveApiContent)
                 })
             }
         }
@@ -717,13 +720,11 @@ class OpenAIClient(
         }
     }
 
-    private fun mapThinkingModeToReasoningEffort(mode: ThinkingMode, modelId: String): String =
-        when (ThinkingPolicy.coerceForModel(mode, modelId)) {
-            ThinkingMode.LOW -> "low"
-            ThinkingMode.MEDIUM -> "medium"
-            ThinkingMode.HIGH -> "high"
-            ThinkingMode.XHIGH -> "xhigh"
-        }
+    private fun mapThinkingModeToReasoningEffort(mode: ThinkingMode, modelId: String): String? {
+        val supported = ThinkingPolicy.supportedModesFor(modelId)
+        if (supported == listOf(ThinkingMode.NONE)) return null
+        return ThinkingPolicy.coerceForModel(mode, modelId).wireValue
+    }
 
     private fun parseUsage(usageObj: JsonObject): TokenUsage? {
         val prompt = usageObj["prompt_tokens"]?.jsonPrimitive?.intOrNull
@@ -773,7 +774,13 @@ class OpenAIClient(
             lower.contains("vision") ||
             lower.contains("claude-3") ||
             lower.contains("claude-4") ||
+            lower.contains("claude-opus-4") ||
+            lower.contains("claude-sonnet-4") ||
             lower.contains("gemini") ||
+            lower.contains("gemini-helium") ||
+            lower.contains("minimax-m4") ||
+            lower.contains("grok-4") ||
+            lower.contains("doubao-seed") ||
             lower.contains("vl")
         val thinking = lower.contains("o1") ||
             lower.contains("o3") ||
@@ -782,9 +789,21 @@ class OpenAIClient(
             lower.contains("reasoner") ||
             lower.contains("thinking") ||
             lower.contains("qwq") ||
+            lower.contains("qwen3") ||
+            lower.contains("gpt-5") ||
+            lower.contains("claude-opus-4") ||
+            lower.contains("claude-sonnet-4") ||
+            lower.contains("minimax-m4") ||
+            lower.contains("deepseek-v4") ||
+            lower.contains("deepseek-flash") ||
+            lower.contains("glm-5") ||
+            lower.contains("kimi-k3") ||
+            lower.contains("grok-4") ||
+            lower.contains("doubao-seed") ||
             lower.contains("gemini-2.5") ||
             lower.contains("gemini-3") ||
-            lower.contains("gemini-4")
+            lower.contains("gemini-4") ||
+            lower.contains("gemini-helium")
         return ModelCapabilities(
             vision = vision,
             thinking = thinking

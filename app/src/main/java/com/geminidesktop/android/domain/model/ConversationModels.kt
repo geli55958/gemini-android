@@ -41,8 +41,13 @@ data class MessageVersion(
     val errorMessage: String? = null,
     val usage: TokenUsage? = null,
     val createdAt: Long,
-    val updatedAt: Long
-)
+    val updatedAt: Long,
+    val apiContent: String? = null,
+    val cnSearchMeta: CnSearchMeta? = null
+) {
+    val effectiveApiContent: String
+        get() = apiContent?.takeIf { it.isNotBlank() } ?: content
+}
 
 @Serializable
 data class Message(

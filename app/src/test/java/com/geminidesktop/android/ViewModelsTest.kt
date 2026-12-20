@@ -594,4 +594,239 @@ class ViewModelsTest {
         )
         assertEquals(ThinkingMode.XHIGH, vm.uiState.value.thinkingMode)
     }
+
+    @Test
+    fun thinkingPolicy_coversMainstreamModelsAndViewModelCoercionTransitions() = runBlocking {
+        // Gemini 4
+        assertEquals(
+            listOf(ThinkingMode.MINIMAL, ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH, ThinkingMode.XHIGH),
+            ThinkingPolicy.supportedModesFor("helium")
+        )
+        assertEquals(
+            listOf(ThinkingMode.MINIMAL, ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH, ThinkingMode.XHIGH),
+            ThinkingPolicy.supportedModesFor("gemini-4-helium")
+        )
+        assertEquals(
+            listOf(ThinkingMode.MINIMAL, ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH, ThinkingMode.XHIGH),
+            ThinkingPolicy.supportedModesFor("gemini-helium")
+        )
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH, ThinkingMode.XHIGH),
+            ThinkingPolicy.supportedModesFor("neon")
+        )
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH, ThinkingMode.XHIGH),
+            ThinkingPolicy.supportedModesFor("hydrogen")
+        )
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH),
+            ThinkingPolicy.supportedModesFor("carbon")
+        )
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH),
+            ThinkingPolicy.supportedModesFor("argon")
+        )
+
+        // Gemini 3 / 3.1 / 2.5 / 2.0
+        assertEquals(
+            listOf(ThinkingMode.MINIMAL, ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH),
+            ThinkingPolicy.supportedModesFor("gemini-3-flash")
+        )
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH),
+            ThinkingPolicy.supportedModesFor("gemini-3.1-pro")
+        )
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.HIGH),
+            ThinkingPolicy.supportedModesFor("gemini-3-pro")
+        )
+        assertEquals(
+            listOf(ThinkingMode.NONE, ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH),
+            ThinkingPolicy.supportedModesFor("gemini-2.5-flash")
+        )
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH),
+            ThinkingPolicy.supportedModesFor("gemini-2.5-pro")
+        )
+        assertEquals(
+            listOf(ThinkingMode.NONE),
+            ThinkingPolicy.supportedModesFor("gemini-2.0-flash")
+        )
+
+        // MiniMax
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH, ThinkingMode.XHIGH, ThinkingMode.MAX),
+            ThinkingPolicy.supportedModesFor("MiniMax-M4")
+        )
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH, ThinkingMode.XHIGH, ThinkingMode.MAX),
+            ThinkingPolicy.supportedModesFor("minimax/minimax-m4")
+        )
+
+        // DeepSeek
+        assertEquals(
+            listOf(ThinkingMode.NONE, ThinkingMode.LOW, ThinkingMode.HIGH, ThinkingMode.MAX),
+            ThinkingPolicy.supportedModesFor("deepseek-v4-pro")
+        )
+        assertEquals(
+            listOf(ThinkingMode.NONE, ThinkingMode.LOW, ThinkingMode.HIGH, ThinkingMode.MAX),
+            ThinkingPolicy.supportedModesFor("deepseek-flash")
+        )
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.HIGH, ThinkingMode.MAX),
+            ThinkingPolicy.supportedModesFor("deepseek-reasoner")
+        )
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.HIGH, ThinkingMode.MAX),
+            ThinkingPolicy.supportedModesFor("deepseek-r1")
+        )
+
+        // Anthropic Claude
+        assertEquals(
+            listOf(ThinkingMode.NONE, ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH, ThinkingMode.MAX),
+            ThinkingPolicy.supportedModesFor("claude-opus-4-6")
+        )
+        assertEquals(
+            listOf(ThinkingMode.NONE, ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH, ThinkingMode.MAX),
+            ThinkingPolicy.supportedModesFor("claude-sonnet-4-6")
+        )
+        assertEquals(
+            listOf(
+                ThinkingMode.NONE,
+                ThinkingMode.LOW,
+                ThinkingMode.MEDIUM,
+                ThinkingMode.HIGH,
+                ThinkingMode.XHIGH,
+                ThinkingMode.MAX
+            ),
+            ThinkingPolicy.supportedModesFor("claude-opus-4-7")
+        )
+        assertEquals(
+            listOf(
+                ThinkingMode.NONE,
+                ThinkingMode.LOW,
+                ThinkingMode.MEDIUM,
+                ThinkingMode.HIGH,
+                ThinkingMode.XHIGH,
+                ThinkingMode.MAX
+            ),
+            ThinkingPolicy.supportedModesFor("claude-opus-4-8")
+        )
+
+        // OpenAI
+        assertEquals(
+            listOf(ThinkingMode.MINIMAL, ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH),
+            ThinkingPolicy.supportedModesFor("gpt-5")
+        )
+        assertEquals(
+            listOf(ThinkingMode.NONE, ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH),
+            ThinkingPolicy.supportedModesFor("gpt-5.1")
+        )
+        assertEquals(
+            listOf(ThinkingMode.NONE, ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH, ThinkingMode.XHIGH),
+            ThinkingPolicy.supportedModesFor("gpt-5.2")
+        )
+        assertEquals(
+            listOf(ThinkingMode.NONE, ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH, ThinkingMode.XHIGH),
+            ThinkingPolicy.supportedModesFor("gpt-5.4")
+        )
+        assertEquals(
+            listOf(ThinkingMode.MEDIUM, ThinkingMode.HIGH, ThinkingMode.XHIGH),
+            ThinkingPolicy.supportedModesFor("gpt-5.4-pro")
+        )
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH),
+            ThinkingPolicy.supportedModesFor("o3")
+        )
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH),
+            ThinkingPolicy.supportedModesFor("o4-mini")
+        )
+        assertEquals(
+            listOf(ThinkingMode.NONE),
+            ThinkingPolicy.supportedModesFor("gpt-4o")
+        )
+
+        // GLM / Kimi / Qwen / Grok / Doubao
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.HIGH, ThinkingMode.MAX),
+            ThinkingPolicy.supportedModesFor("GLM-5.3")
+        )
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.HIGH, ThinkingMode.MAX),
+            ThinkingPolicy.supportedModesFor("kimi-k3.1-pro")
+        )
+        assertEquals(
+            listOf(ThinkingMode.NONE, ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH, ThinkingMode.XHIGH),
+            ThinkingPolicy.supportedModesFor("qwen3.8-27b")
+        )
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH, ThinkingMode.XHIGH),
+            ThinkingPolicy.supportedModesFor("grok-4.7")
+        )
+        assertEquals(
+            listOf(ThinkingMode.LOW, ThinkingMode.HIGH),
+            ThinkingPolicy.supportedModesFor("grok-3-mini")
+        )
+        assertEquals(
+            listOf(ThinkingMode.MINIMAL, ThinkingMode.LOW, ThinkingMode.MEDIUM, ThinkingMode.HIGH),
+            ThinkingPolicy.supportedModesFor("doubao-seed-2.1")
+        )
+
+        // Smart coercion rules
+        assertEquals(ThinkingMode.LOW, ThinkingPolicy.coerceForModel(ThinkingMode.MINIMAL, "deepseek-v4-pro"))
+        assertEquals(ThinkingMode.HIGH, ThinkingPolicy.coerceForModel(ThinkingMode.MEDIUM, "deepseek-v4-pro"))
+
+        // ViewModel switching transitions
+        repository.saveProvider(
+            ProviderConfig(
+                id = "prov_mix",
+                name = "Multi Provider",
+                protocol = ProviderProtocol.OPENAI_COMPATIBLE,
+                baseUrl = "https://api.example.com/v1",
+                enabled = true,
+                apiKeyRef = "ref_mix",
+                models = listOf(
+                    ModelConfig(id = "minimax-m4", providerId = "prov_mix", displayName = "MiniMax M4", enabled = true),
+                    ModelConfig(id = "deepseek-v4-pro", providerId = "prov_mix", displayName = "DeepSeek V4 Pro", enabled = true),
+                    ModelConfig(id = "gemini-4-neon", providerId = "prov_mix", displayName = "Gemini 4 Neon", enabled = true),
+                    ModelConfig(id = "gemini-4-carbon", providerId = "prov_mix", displayName = "Gemini 4 Carbon", enabled = true),
+                    ModelConfig(id = "gemini-4-helium", providerId = "prov_mix", displayName = "Gemini 4 Helium", enabled = true)
+                ),
+                createdAt = 1L,
+                updatedAt = 1L
+            ),
+            rawApiKey = "sk-test-mix-123456"
+        )
+
+        val vm = ChatViewModel(repository, streamManager, titleGenerator)
+        awaitCondition { vm.uiState.value.providers.size == 1 }
+
+        // MiniMax-M4 MAX -> DeepSeek V4 Pro stays MAX -> Neon coerces XHIGH -> Carbon coerces HIGH
+        vm.selectModelAndThinking("prov_mix", "minimax-m4", ThinkingMode.MAX)
+        assertEquals(ThinkingMode.MAX, vm.uiState.value.thinkingMode)
+
+        vm.selectModelAndThinking("prov_mix", "deepseek-v4-pro")
+        assertEquals(ThinkingMode.MAX, vm.uiState.value.thinkingMode)
+
+        vm.selectModelAndThinking("prov_mix", "gemini-4-neon")
+        assertEquals(ThinkingMode.XHIGH, vm.uiState.value.thinkingMode)
+
+        vm.selectModelAndThinking("prov_mix", "gemini-4-carbon")
+        assertEquals(ThinkingMode.HIGH, vm.uiState.value.thinkingMode)
+
+        // Helium MINIMAL -> DeepSeek V4 Pro coerces LOW
+        vm.selectModelAndThinking("prov_mix", "gemini-4-helium", ThinkingMode.MINIMAL)
+        assertEquals(ThinkingMode.MINIMAL, vm.uiState.value.thinkingMode)
+
+        vm.selectModelAndThinking("prov_mix", "deepseek-v4-pro")
+        assertEquals(ThinkingMode.LOW, vm.uiState.value.thinkingMode)
+
+        // Neon MEDIUM -> DeepSeek V4 Pro coerces HIGH
+        vm.selectModelAndThinking("prov_mix", "gemini-4-neon", ThinkingMode.MEDIUM)
+        assertEquals(ThinkingMode.MEDIUM, vm.uiState.value.thinkingMode)
+
+        vm.selectModelAndThinking("prov_mix", "deepseek-v4-pro")
+        assertEquals(ThinkingMode.HIGH, vm.uiState.value.thinkingMode)
+    }
 }

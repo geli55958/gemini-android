@@ -47,6 +47,7 @@ import com.geminidesktop.android.viewmodel.SettingsViewModel
 
 enum class SettingsSection(val label: String) {
     PROVIDERS("API 与模型"),
+    CN_SEARCH("国内补盲"),
     APPEARANCE("外观与主题"),
     PROFILE("个人资料与常规"),
     GENERATION("生成参数"),
@@ -162,6 +163,17 @@ fun SettingsScreen(
                         viewModel.fetchModels(protocol, baseUrl, draftKey, existingId)
                     },
                     onClearTestResult = viewModel::clearTestResult
+                )
+
+                SettingsSection.CN_SEARCH -> CnSearchSettingsSection(
+                    cnSearch = uiState.settings.cnSearch,
+                    engineStatuses = uiState.cnEngineStatuses,
+                    resetConfirmed = uiState.cnResetConfirmed,
+                    onModeChange = viewModel::updateCnSearchMode,
+                    onEngineToggle = viewModel::setCnEngineEnabled,
+                    onTimeoutChange = viewModel::updateCnSearchTimeout,
+                    onResetRuntime = viewModel::resetCnSearchState,
+                    onRefreshStatuses = viewModel::refreshCnEngineStatuses
                 )
 
                 SettingsSection.APPEARANCE -> AppearanceSettingsSection(

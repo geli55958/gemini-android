@@ -59,7 +59,8 @@ data class AppSettings(
     val activeProviderId: String? = null,
     val activeModelId: String? = null,
     val profile: UserProfile = UserProfile(),
-    val generation: GenerationDefaults = GenerationDefaults()
+    val generation: GenerationDefaults = GenerationDefaults(),
+    val cnSearch: CnSearchSettings = CnSearchSettings()
 )
 
 @Serializable

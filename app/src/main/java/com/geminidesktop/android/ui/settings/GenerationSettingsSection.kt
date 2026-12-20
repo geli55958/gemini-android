@@ -1,16 +1,10 @@
 package com.geminidesktop.android.ui.settings
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -29,12 +23,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.geminidesktop.android.domain.model.GenerationDefaults
 import com.geminidesktop.android.domain.model.ThinkingMode
+import com.geminidesktop.android.ui.chat.ThinkingModeSelectorGrid
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -153,7 +147,7 @@ fun GenerationSettingsSection(
             }
         }
 
-        // Thinking Depth (4 levels aligned with Gemini API)
+        // Thinking Depth (all 7 mainstream levels)
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = colors.bgSurface,
@@ -170,49 +164,17 @@ fun GenerationSettingsSection(
                     color = colors.textPrimary
                 )
                 Text(
-                    text = "Gemini API 内置推理能力，无法关闭思考；超高 (XHigh) 仅 Gemini 4 Neon / Hydrogen 支持，其他模型将自动回退为高。",
+                    text = "覆盖主流模型的全部 7 个思考深度（None / Minimal / Low / Medium / High / XHigh / Max）。切换模型时，不支持的档位将置灰并自动回退到最接近的可用档位。",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textSecondary
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val options = listOf(
-                        ThinkingMode.LOW to "低",
-                        ThinkingMode.MEDIUM to "中",
-                        ThinkingMode.HIGH to "高",
-                        ThinkingMode.XHIGH to "超高"
-                    )
-                    options.forEach { (mode, label) ->
-                        val selected = generation.thinkingMode == mode
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (selected) colors.bgSurfaceActive else colors.bgSurfaceTonal)
-                                .border(
-                                    width = 1.dp,
-                                    color = if (selected) colors.accentPrimary.copy(alpha = 0.45f) else colors.borderSubtle,
-                                    shape = RoundedCornerShape(14.dp)
-                                )
-                                .clickable {
-                                    onUpdateGeneration(generation.copy(thinkingMode = mode))
-                                }
-                                .padding(vertical = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                                ),
-                                color = if (selected) colors.accentPrimary else colors.textPrimary,
-                                maxLines = 1
-                            )
-                        }
+                ThinkingModeSelectorGrid(
+                    selectedMode = generation.thinkingMode,
+                    supportedModes = ThinkingMode.entries.toSet(),
+                    onSelect = { mode ->
+                        onUpdateGeneration(generation.copy(thinkingMode = mode))
                     }
-                }
+                )
             }
         }
 

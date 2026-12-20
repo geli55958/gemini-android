@@ -48,10 +48,12 @@ import com.geminidesktop.android.domain.model.NotebookSummary
 import com.geminidesktop.android.domain.model.SourceMessageRef
 import com.geminidesktop.android.domain.model.ThemeMode
 import com.geminidesktop.android.ui.chat.ChatThread
+import com.geminidesktop.android.ui.chat.CnSearchChip
 import com.geminidesktop.android.ui.chat.FloatingComposer
 import com.geminidesktop.android.ui.chat.HomeHero
 import com.geminidesktop.android.ui.chat.ModelPickerSheet
 import com.geminidesktop.android.ui.chat.TopChatBar
+import com.geminidesktop.android.ui.chat.geminiAmbientGlow
 import com.geminidesktop.android.ui.common.ConfirmDialog
 import com.geminidesktop.android.ui.common.GeminiToastSnackbarHost
 import com.geminidesktop.android.ui.common.rememberGeminiHaptics
@@ -531,10 +533,25 @@ fun GeminiApp(
                             onOpenSettings = { openSettings() }
                         )
                     } else {
+                        val activeMessages = uiState.activeBranchMessages
+                        val isEmptyHome = uiState.activeConversation == null || activeMessages.isEmpty()
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .background(colors.bgCanvas)
+                                .then(
+                                    if (isEmptyHome) {
+                                        Modifier.geminiAmbientGlow(
+                                            glowIntensity = uiState.settings.glowIntensity,
+                                            isDark = colors.isDark,
+                                            coreColor = colors.glowBottomCore,
+                                            midColor = colors.glowBottomMid,
+                                            edgeColor = colors.glowBottomEdge
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                         ) {
                             TopChatBar(
                                 modelName = uiState.activeModelDisplayName,
@@ -554,19 +571,20 @@ fun GeminiApp(
                                     .weight(1f)
                                     .fillMaxWidth()
                             ) {
-                                val activeMessages = uiState.activeBranchMessages
-                                if (uiState.activeConversation == null || activeMessages.isEmpty()) {
+                                if (isEmptyHome) {
                                     HomeHero(
                                         displayName = uiState.settings.profile.displayName,
                                         hasConfiguredProvider = uiState.hasConfiguredProvider,
                                         glowIntensity = uiState.settings.glowIntensity,
-                                        onOpenSettings = { openSettings() }
+                                        onOpenSettings = { openSettings() },
+                                        drawAmbientGlow = false
                                     )
                                 } else {
                                     ChatThread(
                                         messages = activeMessages,
                                         streamPhase = uiState.streamPhase,
                                         streamingMessageId = uiState.streamingMessageId,
+                                        cnSearchNotice = uiState.cnSearchNotice,
                                         activeErrorMessage = uiState.errorBanner?.message,
                                         activeErrorStatusCode = uiState.errorBanner?.statusCode,
                                         onEditUserMessage = { msgId, newText ->
@@ -637,6 +655,12 @@ fun GeminiApp(
                                 isStreaming = uiState.isStreaming,
                                 canSend = uiState.canSend,
                                 sendOnEnter = uiState.settings.generation.sendOnEnter,
+                                topBarContent = {
+                                    CnSearchChip(
+                                        mode = uiState.cnSearchMode,
+                                        onSelected = { mode -> viewModel.setCnSearchMode(mode) }
+                                    )
+                                },
                                 attachmentStrip = if (uiState.pendingAttachments.isNotEmpty()) {
                                     {
                                         AttachmentChipStrip(

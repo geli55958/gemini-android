@@ -36,6 +36,7 @@ fun ChatThread(
     messages: List<Message>,
     streamPhase: StreamPhase = StreamPhase.IDLE,
     streamingMessageId: String? = null,
+    cnSearchNotice: String? = null,
     activeErrorMessage: String? = null,
     activeErrorStatusCode: Int? = null,
     onEditUserMessage: ((messageId: String, newContent: String) -> Unit)? = null,
@@ -62,6 +63,7 @@ fun ChatThread(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val isStreaming = streamPhase == StreamPhase.CONNECTING ||
+        streamPhase == StreamPhase.SEARCHING ||
         streamPhase == StreamPhase.UPLOADING ||
         streamPhase == StreamPhase.THINKING ||
         streamPhase == StreamPhase.STREAMING
@@ -100,7 +102,12 @@ fun ChatThread(
         lastMessageVersion?.thinkingContent?.length ?: 0
     )
 
-    LaunchedEffect(autoScrollKey, activeErrorMessage) {
+    LaunchedEffect(
+        autoScrollKey,
+        lastMessageVersion?.cnSearchMeta?.hits?.size ?: 0,
+        cnSearchNotice,
+        activeErrorMessage
+    ) {
         val totalItems = listState.layoutInfo.totalItemsCount
         if (totalItems > 0 && !userScrolledAway) {
             listState.scrollToItem(totalItems - 1)
@@ -140,6 +147,7 @@ fun ChatThread(
                             message = message,
                             streamPhase = streamPhase,
                             isActiveStreamingMessage = isStreaming && message.id == streamingMessageId,
+                            cnSearchNotice = if (isStreaming && message.id == streamingMessageId) cnSearchNotice else null,
                             onCopy = onCopyAssistant,
                             onRegenerate = onRegenerateAssistant,
                             onShare = onShareAssistant,

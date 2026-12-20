@@ -40,10 +40,13 @@ import com.geminidesktop.android.ui.theme.GeminiTheme
  * Concise Chinese badge label for [ThinkingMode], shared between [TopChatBar] and [ModelPickerSheet].
  */
 fun ThinkingMode.shortLabel(): String = when (this) {
+    ThinkingMode.NONE -> "关"
+    ThinkingMode.MINIMAL -> "极低"
     ThinkingMode.LOW -> "低"
     ThinkingMode.MEDIUM -> "中"
     ThinkingMode.HIGH -> "高"
     ThinkingMode.XHIGH -> "超高"
+    ThinkingMode.MAX -> "最高"
 }
 
 /**

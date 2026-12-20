@@ -59,6 +59,7 @@ data class NotebookStreamingState(
 ) {
     val isStreaming: Boolean
         get() = phase == StreamPhase.CONNECTING ||
+            phase == StreamPhase.SEARCHING ||
             phase == StreamPhase.UPLOADING ||
             phase == StreamPhase.THINKING ||
             phase == StreamPhase.STREAMING

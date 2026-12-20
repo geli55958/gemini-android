@@ -13,6 +13,14 @@ import com.geminidesktop.android.data.api.StreamManager
 import com.geminidesktop.android.data.api.TitleGenerator
 import com.geminidesktop.android.data.files.FileBlobStore
 import com.geminidesktop.android.data.files.FileIngestionService
+import com.geminidesktop.android.data.search.cn.CnBlindspotSearchCoordinator
+import com.geminidesktop.android.data.search.cn.CnHttpClient
+import com.geminidesktop.android.data.search.cn.CooldownStore
+import com.geminidesktop.android.data.search.cn.providers.BiliWbiSigner
+import com.geminidesktop.android.data.search.cn.providers.BilibiliProvider
+import com.geminidesktop.android.data.search.cn.providers.BingCnFallbackProvider
+import com.geminidesktop.android.data.search.cn.providers.SogouWechatProvider
+import com.geminidesktop.android.data.search.cn.providers.ToutiaoProvider
 import com.geminidesktop.android.data.storage.AndroidKeystoreSecretVault
 import com.geminidesktop.android.data.storage.BackupService
 import com.geminidesktop.android.data.storage.BlobStore
@@ -89,6 +97,26 @@ class AppContainer(
 
     private val sharedHttpClient = GeminiClient.defaultHttpClient()
 
+    val cnHttpClient: CnHttpClient = CnHttpClient()
+
+    val cnCooldownStore: CooldownStore = CooldownStore()
+
+    val biliWbiSigner: BiliWbiSigner = BiliWbiSigner()
+
+    val cnSearchCoordinator: CnBlindspotSearchCoordinator = CnBlindspotSearchCoordinator(
+        mainProviders = listOf(
+            SogouWechatProvider(cnHttpClient),
+            BilibiliProvider(cnHttpClient, biliWbiSigner),
+            ToutiaoProvider(cnHttpClient)
+        ),
+        fallbackProvider = BingCnFallbackProvider(cnHttpClient),
+        cooldownStore = cnCooldownStore,
+        onResetHook = {
+            cnHttpClient.clearCookies()
+            biliWbiSigner.invalidate()
+        }
+    )
+
     val geminiFilesApi: GeminiFilesApi = GeminiFilesApi(sharedHttpClient)
 
     val geminiClient: GeminiClient = GeminiClient(
@@ -155,7 +183,7 @@ class AppContainer(
             val turns = req.branchItems.map { item ->
                 GeminiChatTurn(
                     role = item.message.role,
-                    text = item.activeVersion.content,
+                    text = item.activeVersion.effectiveApiContent,
                     attachments = item.activeVersion.attachments,
                     thoughtSignature = item.activeVersion.thoughtSignature
                 )

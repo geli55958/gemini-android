@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 enum class StreamPhase {
     @SerialName("idle") IDLE,
     @SerialName("connecting") CONNECTING,
+    @SerialName("searching") SEARCHING,
     @SerialName("uploading") UPLOADING,
     @SerialName("thinking") THINKING,
     @SerialName("streaming") STREAMING,

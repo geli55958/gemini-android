@@ -1,7 +1,6 @@
 package com.geminidesktop.android.ui.chat
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,53 +71,36 @@ fun ModelPickerSheet(
                 .navigationBarsPadding()
                 .padding(top = 18.dp, bottom = 16.dp)
         ) {
-            // Model-aligned ThinkingMode selector (LOW/MEDIUM/HIGH, plus XHIGH for Neon & Hydrogen)
-            val supportedModes = ThinkingPolicy.supportedModesFor(activeModelId)
+            // Model-aligned ThinkingMode selector (all 7 mainstream depths; unsupported shown in light gray)
+            val supportedSet = ThinkingPolicy.supportedModesFor(activeModelId).toSet()
             val effectiveThinkingMode = ThinkingPolicy.coerceForModel(thinkingMode, activeModelId)
-            Text(
-                text = "思考深度",
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.textTertiary,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
-            )
-            Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                supportedModes.forEach { mode ->
-                    val selected = mode == effectiveThinkingMode
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (selected) colors.bgSurfaceActive else colors.bgSurfaceTonal)
-                            .border(
-                                width = 1.dp,
-                                color = if (selected) colors.accentPrimary.copy(alpha = 0.45f) else colors.borderSubtle,
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            .clickable(
-                                role = Role.RadioButton,
-                                onClick = { onSelectThinkingMode(mode) }
-                            )
-                            .padding(vertical = 9.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = mode.shortLabel(),
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontSize = 13.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                            ),
-                            color = if (selected) colors.accentPrimary else colors.textPrimary,
-                            maxLines = 1
-                        )
-                    }
+                Text(
+                    text = "思考深度",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.textTertiary
+                )
+                if (supportedSet.size < ThinkingMode.entries.size) {
+                    Text(
+                        text = "不支持档位已置灰",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textTertiary
+                    )
                 }
             }
+            Spacer(modifier = Modifier.height(6.dp))
+            ThinkingModeSelectorGrid(
+                selectedMode = effectiveThinkingMode,
+                supportedModes = supportedSet,
+                onSelect = onSelectThinkingMode,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
 
             Spacer(modifier = Modifier.height(14.dp))
             HorizontalDivider(color = colors.borderSubtle)

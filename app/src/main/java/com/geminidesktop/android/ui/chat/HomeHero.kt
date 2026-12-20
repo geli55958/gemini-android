@@ -107,7 +107,8 @@ fun HomeHero(
     hasConfiguredProvider: Boolean,
     glowIntensity: GlowIntensity,
     onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    drawAmbientGlow: Boolean = false
 ) {
     val colors = GeminiTheme.colors
     val trimmedName = displayName.trim()
@@ -120,13 +121,20 @@ fun HomeHero(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.bgCanvas)
-            .geminiAmbientGlow(
-                glowIntensity = glowIntensity,
-                isDark = colors.isDark,
-                coreColor = colors.glowBottomCore,
-                midColor = colors.glowBottomMid,
-                edgeColor = colors.glowBottomEdge
+            .then(
+                if (drawAmbientGlow) {
+                    Modifier
+                        .background(colors.bgCanvas)
+                        .geminiAmbientGlow(
+                            glowIntensity = glowIntensity,
+                            isDark = colors.isDark,
+                            coreColor = colors.glowBottomCore,
+                            midColor = colors.glowBottomMid,
+                            edgeColor = colors.glowBottomEdge
+                        )
+                } else {
+                    Modifier
+                }
             ),
         contentAlignment = Alignment.Center
     ) {

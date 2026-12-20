@@ -6,10 +6,13 @@ import androidx.lifecycle.viewModelScope
 import com.geminidesktop.android.data.api.StreamManager
 import com.geminidesktop.android.data.api.StreamStartParams
 import com.geminidesktop.android.data.api.TitleGenerator
+import com.geminidesktop.android.data.search.cn.CnBlindspotSearchCoordinator
+import com.geminidesktop.android.data.search.cn.CnPreSearchPipeline
 import com.geminidesktop.android.data.storage.LocalRepository
 import com.geminidesktop.android.di.AppContainer
 import com.geminidesktop.android.domain.model.AppSettings
 import com.geminidesktop.android.domain.model.Attachment
+import com.geminidesktop.android.domain.model.CnSearchMode
 import com.geminidesktop.android.domain.model.Conversation
 import com.geminidesktop.android.domain.model.ConversationSummary
 import com.geminidesktop.android.domain.model.Message
@@ -27,8 +30,11 @@ import com.geminidesktop.android.domain.model.TokenUsage
 import com.geminidesktop.android.domain.protocol.BranchResolver
 import com.geminidesktop.android.domain.protocol.ResolvedBranchItem
 import com.geminidesktop.android.ui.drawer.DrawerChatFilter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,13 +69,18 @@ data class ChatUiState(
     val activeRequestId: String? = null,
     val drawerOpen: Boolean = false,
     val drawerFilter: DrawerChatFilter = DrawerChatFilter.ALL,
+    val cnSearchNotice: String? = null,
     val errorBanner: ErrorBannerState? = null
 ) {
     val activeBranchMessages: List<Message>
         get() = activeBranch.map { it.message }
 
+    val cnSearchMode: CnSearchMode
+        get() = settings.cnSearch.mode
+
     val isStreaming: Boolean
         get() = streamPhase == StreamPhase.CONNECTING ||
+            streamPhase == StreamPhase.SEARCHING ||
             streamPhase == StreamPhase.UPLOADING ||
             streamPhase == StreamPhase.THINKING ||
             streamPhase == StreamPhase.STREAMING
@@ -107,11 +118,21 @@ data class ChatUiState(
 class ChatViewModel(
     private val repository: LocalRepository,
     private val streamManager: StreamManager,
-    private val titleGenerator: TitleGenerator
+    private val titleGenerator: TitleGenerator,
+    private val cnSearchCoordinator: CnBlindspotSearchCoordinator = CnBlindspotSearchCoordinator()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
+
+    private val cnPreSearchPipeline = CnPreSearchPipeline { rawQuery, cnConfig ->
+        cnSearchCoordinator.search(
+            rawUserInput = rawQuery,
+            enabledEngines = cnConfig.enabledEngineSet,
+            totalTimeoutMsOverride = cnConfig.normalizedTimeoutMs
+        )
+    }
+    private var activePipelineJob: Job? = null
 
     // 16ms delta batching buffer for smooth 60fps streaming updates
     private val deltaMutex = Mutex()
@@ -193,6 +214,20 @@ class ChatViewModel(
 
     fun dismissErrorBanner() {
         _uiState.update { it.copy(errorBanner = null) }
+    }
+
+    fun setCnSearchMode(mode: CnSearchMode) {
+        _uiState.update { s ->
+            s.copy(settings = s.settings.copy(cnSearch = s.settings.cnSearch.copy(mode = mode)))
+        }
+        viewModelScope.launch {
+            val updated = withContext(Dispatchers.IO) {
+                repository.updateSettings { settings ->
+                    settings.copy(cnSearch = settings.cnSearch.copy(mode = mode))
+                }
+            }
+            _uiState.update { it.copy(settings = updated) }
+        }
     }
 
     fun selectModelAndThinking(
@@ -503,7 +538,12 @@ class ChatViewModel(
                 providerId = providerId,
                 modelId = modelId,
                 shouldAutoTitle = isNewConversation && state.settings.generation.autoGenerateTitle,
-                firstUserMessage = text
+                firstUserMessage = text,
+                targetUserMessageId = userMsgId,
+                targetUserVersionId = userVerId,
+                targetUserText = text,
+                targetUserHasAttachments = attachments.isNotEmpty(),
+                runCnPreSearch = true
             )
         }
     }
@@ -576,7 +616,12 @@ class ChatViewModel(
                 providerId = providerId,
                 modelId = modelId,
                 shouldAutoTitle = false,
-                firstUserMessage = trimmed
+                firstUserMessage = trimmed,
+                targetUserMessageId = messageId,
+                targetUserVersionId = newUserVersionId,
+                targetUserText = trimmed,
+                targetUserHasAttachments = prevAttachments.isNotEmpty(),
+                runCnPreSearch = true
             )
         }
     }
@@ -591,6 +636,18 @@ class ChatViewModel(
 
         viewModelScope.launch {
             val now = System.currentTimeMillis()
+            val parentAssistant = conversation.messages.firstOrNull { it.id == assistantMessageId }
+            val previousAssistantMeta = parentAssistant?.activeVersion()?.cnSearchMeta
+            val parentUserMsg = parentAssistant?.parentMessageId?.let { pid ->
+                conversation.messages.firstOrNull { it.id == pid }
+            }
+            val parentUserVer = parentUserMsg?.let { uMsg ->
+                parentAssistant.parentVersionId?.let { vid ->
+                    uMsg.versions.firstOrNull { it.id == vid }
+                } ?: uMsg.activeVersion()
+            }
+            val parentAlreadyHasApiContent = parentUserVer?.apiContent != null
+
             val newVerId = UUID.randomUUID().toString()
             val newVersion = MessageVersion(
                 id = newVerId,
@@ -599,7 +656,8 @@ class ChatViewModel(
                 modelId = modelId,
                 status = MessageStatus.STREAMING,
                 createdAt = now,
-                updatedAt = now
+                updatedAt = now,
+                cnSearchMeta = if (parentAlreadyHasApiContent) previousAssistantMeta else null
             )
 
             val updated = withContext(Dispatchers.IO) {
@@ -614,6 +672,11 @@ class ChatViewModel(
                 )
             }
 
+            val shouldRunPreSearch = !parentAlreadyHasApiContent &&
+                parentUserMsg != null &&
+                parentUserVer != null &&
+                parentUserMsg.role == MessageRole.USER
+
             startAssistantStream(
                 conversationId = updated.id,
                 assistantMessageId = assistantMessageId,
@@ -621,7 +684,12 @@ class ChatViewModel(
                 providerId = providerId,
                 modelId = modelId,
                 shouldAutoTitle = false,
-                firstUserMessage = ""
+                firstUserMessage = "",
+                targetUserMessageId = if (shouldRunPreSearch) parentUserMsg.id else null,
+                targetUserVersionId = if (shouldRunPreSearch) parentUserVer.id else null,
+                targetUserText = if (shouldRunPreSearch) parentUserVer.content else "",
+                targetUserHasAttachments = if (shouldRunPreSearch) parentUserVer.attachments.isNotEmpty() else false,
+                runCnPreSearch = shouldRunPreSearch
             )
         }
     }
@@ -644,8 +712,14 @@ class ChatViewModel(
     }
 
     fun stopGeneration() {
-        val requestId = _uiState.value.activeRequestId ?: return
-        streamManager.cancelStream(requestId)
+        val pipelineJob = activePipelineJob
+        activePipelineJob = null
+        pipelineJob?.cancel()
+        val requestId = _uiState.value.activeRequestId
+        if (requestId != null) {
+            streamManager.cancelStream(requestId)
+        }
+        _uiState.update { it.copy(cnSearchNotice = null) }
     }
 
     fun retryLastError() {
@@ -684,49 +758,157 @@ class ChatViewModel(
         providerId: String,
         modelId: String,
         shouldAutoTitle: Boolean,
-        firstUserMessage: String
+        firstUserMessage: String,
+        targetUserMessageId: String? = null,
+        targetUserVersionId: String? = null,
+        targetUserText: String = "",
+        targetUserHasAttachments: Boolean = false,
+        runCnPreSearch: Boolean = false
     ) {
+        activePipelineJob?.cancel()
         val requestId = UUID.randomUUID().toString()
         _uiState.update {
             it.copy(
                 streamPhase = StreamPhase.CONNECTING,
                 streamingMessageId = assistantMessageId,
                 activeRequestId = requestId,
+                cnSearchNotice = null,
                 errorBanner = null
             )
         }
 
-        // Start 16ms delta batching loop
-        flushJob?.cancel()
-        flushJob = viewModelScope.launch {
-            while (isActive) {
-                delay(16L)
-                flushBufferedDeltas(conversationId, assistantMessageId, assistantVersionId)
+        val pipelineJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            if (runCnPreSearch && targetUserMessageId != null && targetUserVersionId != null) {
+                try {
+                    val cnConfig = withContext(Dispatchers.IO) {
+                        repository.getSettings().cnSearch
+                    }
+                    val preResult = cnPreSearchPipeline.execute(
+                        rawUserText = targetUserText,
+                        hasAttachments = targetUserHasAttachments,
+                        cnConfig = cnConfig,
+                        onNotice = { notice ->
+                            _uiState.update { s ->
+                                s.copy(
+                                    streamPhase = if (notice == CnPreSearchPipeline.NOTICE_SEARCHING) {
+                                        StreamPhase.SEARCHING
+                                    } else {
+                                        StreamPhase.CONNECTING
+                                    },
+                                    cnSearchNotice = notice
+                                )
+                            }
+                        }
+                    )
+
+                    if (preResult.didAttachContext &&
+                        preResult.apiContent != null &&
+                        preResult.cnSearchMeta != null
+                    ) {
+                        val updatedConv = withContext(Dispatchers.IO) {
+                            repository.updateMessageVersion(
+                                conversationId = conversationId,
+                                messageId = targetUserMessageId,
+                                versionId = targetUserVersionId
+                            ) { ver ->
+                                ver.copy(apiContent = preResult.apiContent)
+                            }
+                            repository.updateMessageVersion(
+                                conversationId = conversationId,
+                                messageId = assistantMessageId,
+                                versionId = assistantVersionId
+                            ) { ver ->
+                                ver.copy(cnSearchMeta = preResult.cnSearchMeta)
+                            }
+                        }
+                        if (updatedConv != null) {
+                            _uiState.update { s ->
+                                s.copy(
+                                    activeConversation = if (s.activeConversation?.id == conversationId) {
+                                        updatedConv
+                                    } else {
+                                        s.activeConversation
+                                    },
+                                    activeBranch = if (s.activeConversation?.id == conversationId) {
+                                        BranchResolver.resolveActiveBranch(updatedConv.messages)
+                                    } else {
+                                        s.activeBranch
+                                    },
+                                    streamPhase = StreamPhase.CONNECTING,
+                                    cnSearchNotice = null
+                                )
+                            }
+                        }
+                    }
+                } catch (ce: CancellationException) {
+                    withContext(NonCancellable) {
+                        val persisted = withContext(Dispatchers.IO) {
+                            repository.updateMessageVersion(
+                                conversationId = conversationId,
+                                messageId = assistantMessageId,
+                                versionId = assistantVersionId
+                            ) { ver ->
+                                ver.copy(status = MessageStatus.ABORTED)
+                            }
+                        }
+                        _uiState.update { s ->
+                            val isCurrentRequest = s.activeRequestId == requestId
+                            s.copy(
+                                activeConversation = if (s.activeConversation?.id == conversationId) {
+                                    persisted ?: s.activeConversation
+                                } else {
+                                    s.activeConversation
+                                },
+                                activeBranch = if (s.activeConversation?.id == conversationId && persisted != null) {
+                                    BranchResolver.resolveActiveBranch(persisted.messages)
+                                } else {
+                                    s.activeBranch
+                                },
+                                streamPhase = if (isCurrentRequest) StreamPhase.IDLE else s.streamPhase,
+                                streamingMessageId = if (isCurrentRequest) null else s.streamingMessageId,
+                                activeRequestId = if (isCurrentRequest) null else s.activeRequestId,
+                                cnSearchNotice = if (isCurrentRequest) null else s.cnSearchNotice
+                            )
+                        }
+                    }
+                    throw ce
+                }
+            }
+
+            // Start 16ms delta batching loop
+            flushJob?.cancel()
+            flushJob = viewModelScope.launch {
+                while (isActive) {
+                    delay(16L)
+                    flushBufferedDeltas(conversationId, assistantMessageId, assistantVersionId)
+                }
+            }
+
+            streamManager.startStream(
+                params = StreamStartParams(
+                    requestId = requestId,
+                    conversationId = conversationId,
+                    messageId = assistantMessageId,
+                    versionId = assistantVersionId,
+                    providerId = providerId,
+                    modelId = modelId,
+                    excludeAssistantMessageId = assistantMessageId
+                )
+            ) { event ->
+                handleStreamEvent(
+                    event = event,
+                    conversationId = conversationId,
+                    assistantMessageId = assistantMessageId,
+                    assistantVersionId = assistantVersionId,
+                    providerId = providerId,
+                    modelId = modelId,
+                    shouldAutoTitle = shouldAutoTitle,
+                    firstUserMessage = firstUserMessage
+                )
             }
         }
-
-        streamManager.startStream(
-            params = StreamStartParams(
-                requestId = requestId,
-                conversationId = conversationId,
-                messageId = assistantMessageId,
-                versionId = assistantVersionId,
-                providerId = providerId,
-                modelId = modelId,
-                excludeAssistantMessageId = assistantMessageId
-            )
-        ) { event ->
-            handleStreamEvent(
-                event = event,
-                conversationId = conversationId,
-                assistantMessageId = assistantMessageId,
-                assistantVersionId = assistantVersionId,
-                providerId = providerId,
-                modelId = modelId,
-                shouldAutoTitle = shouldAutoTitle,
-                firstUserMessage = firstUserMessage
-            )
-        }
+        activePipelineJob = pipelineJob
+        pipelineJob.start()
     }
 
     private suspend fun handleStreamEvent(
@@ -745,11 +927,17 @@ class ChatViewModel(
                 _uiState.update { it.copy(streamPhase = event.phase) }
             }
             is StreamChunkEvent.ThinkingDelta -> {
+                if (_uiState.value.cnSearchNotice != null) {
+                    _uiState.update { it.copy(cnSearchNotice = null) }
+                }
                 deltaMutex.withLock {
                     pendingThinkingDelta.append(event.delta)
                 }
             }
             is StreamChunkEvent.TextDelta -> {
+                if (_uiState.value.cnSearchNotice != null) {
+                    _uiState.update { it.copy(cnSearchNotice = null) }
+                }
                 deltaMutex.withLock {
                     pendingTextDelta.append(event.delta)
                 }
@@ -805,7 +993,8 @@ class ChatViewModel(
                         },
                         streamPhase = StreamPhase.IDLE,
                         streamingMessageId = null,
-                        activeRequestId = null
+                        activeRequestId = null,
+                        cnSearchNotice = null
                     )
                 }
 
@@ -858,6 +1047,7 @@ class ChatViewModel(
                         streamPhase = StreamPhase.IDLE,
                         streamingMessageId = null,
                         activeRequestId = null,
+                        cnSearchNotice = null,
                         errorBanner = ErrorBannerState(
                             message = event.message,
                             statusCode = event.statusCode
@@ -983,7 +1173,7 @@ class ChatViewModel(
     override fun onCleared() {
         super.onCleared()
         flushJob?.cancel()
-        _uiState.value.activeRequestId?.let { streamManager.cancelStream(it) }
+        stopGeneration()
     }
 
     companion object {
@@ -994,7 +1184,8 @@ class ChatViewModel(
                     return ChatViewModel(
                         repository = container.repository,
                         streamManager = container.streamManager,
-                        titleGenerator = container.titleGenerator
+                        titleGenerator = container.titleGenerator,
+                        cnSearchCoordinator = container.cnSearchCoordinator
                     ) as T
                 }
             }

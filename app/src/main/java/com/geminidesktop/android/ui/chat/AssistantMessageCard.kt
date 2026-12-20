@@ -35,6 +35,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.geminidesktop.android.data.search.cn.CnPreSearchPipeline
 import com.geminidesktop.android.domain.model.Message
 import com.geminidesktop.android.domain.model.MessageStatus
 import com.geminidesktop.android.domain.model.StreamPhase
@@ -53,6 +54,7 @@ fun AssistantMessageCard(
     message: Message,
     streamPhase: StreamPhase = StreamPhase.IDLE,
     isActiveStreamingMessage: Boolean = false,
+    cnSearchNotice: String? = null,
     onCopy: ((String) -> Unit)? = null,
     onRegenerate: ((messageId: String) -> Unit)? = null,
     onShare: ((String) -> Unit)? = null,
@@ -76,7 +78,7 @@ fun AssistantMessageCard(
         )
 
     val starState = when {
-        isThinking || (isStreaming && streamPhase == StreamPhase.CONNECTING) -> GeminiStarState.THINKING
+        isThinking || (isStreaming && (streamPhase == StreamPhase.CONNECTING || streamPhase == StreamPhase.SEARCHING)) -> GeminiStarState.THINKING
         isStreaming -> GeminiStarState.STREAMING
         else -> GeminiStarState.IDLE
     }
@@ -104,9 +106,11 @@ fun AssistantMessageCard(
                 state = starState
             )
             if (isStreaming && version.content.isBlank() && version.thinkingContent.isNullOrBlank()) {
-                val statusText = when (streamPhase) {
-                    StreamPhase.UPLOADING -> "正在上传附件..."
-                    StreamPhase.THINKING -> "正在思考..."
+                val statusText = when {
+                    !cnSearchNotice.isNullOrBlank() -> cnSearchNotice
+                    streamPhase == StreamPhase.SEARCHING -> CnPreSearchPipeline.NOTICE_SEARCHING
+                    streamPhase == StreamPhase.UPLOADING -> "正在上传附件..."
+                    streamPhase == StreamPhase.THINKING -> "正在思考..."
                     else -> "正在生成回复..."
                 }
                 Text(
@@ -115,6 +119,13 @@ fun AssistantMessageCard(
                     fontSize = 14.sp
                 )
             }
+        }
+
+        // Collapsible domestic blindspot sources card (above ThinkingPanel)
+        val cnHits = version.cnSearchMeta?.hits.orEmpty()
+        if (cnHits.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            CnSourcesCard(sources = cnHits)
         }
 
         // Collapsible ThinkingPanel

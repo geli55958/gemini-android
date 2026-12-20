@@ -60,23 +60,35 @@ class StorageAndVaultTest {
     @Test
     fun thinkingModeSerializer_migratesLegacyOffAndAutoValues() {
         val offJson = """{"schemaVersion":1,"generation":{"thinkingMode":"off","globalSystemPrompt":"KeepMe"}}"""
+        val noneJson = """{"schemaVersion":1,"generation":{"thinkingMode":"none"}}"""
         val autoJson = """{"schemaVersion":1,"generation":{"thinkingMode":"auto","globalSystemPrompt":"KeepMe2"}}"""
         val minimalJson = """{"schemaVersion":1,"generation":{"thinkingMode":"minimal"}}"""
         val xhighJson = """{"schemaVersion":1,"generation":{"thinkingMode":"xhigh"}}"""
+        val maxJson = """{"schemaVersion":1,"generation":{"thinkingMode":"max"}}"""
+        val ultraJson = """{"schemaVersion":1,"generation":{"thinkingMode":"ultra"}}"""
 
         val fromOff = AppJson.decodeFromString(AppSettings.serializer(), offJson)
-        assertEquals(ThinkingMode.LOW, fromOff.generation.thinkingMode)
+        assertEquals(ThinkingMode.NONE, fromOff.generation.thinkingMode)
         assertEquals("KeepMe", fromOff.generation.globalSystemPrompt)
+
+        val fromNone = AppJson.decodeFromString(AppSettings.serializer(), noneJson)
+        assertEquals(ThinkingMode.NONE, fromNone.generation.thinkingMode)
 
         val fromAuto = AppJson.decodeFromString(AppSettings.serializer(), autoJson)
         assertEquals(ThinkingMode.HIGH, fromAuto.generation.thinkingMode)
         assertEquals("KeepMe2", fromAuto.generation.globalSystemPrompt)
 
         val fromMinimal = AppJson.decodeFromString(AppSettings.serializer(), minimalJson)
-        assertEquals(ThinkingMode.LOW, fromMinimal.generation.thinkingMode)
+        assertEquals(ThinkingMode.MINIMAL, fromMinimal.generation.thinkingMode)
 
         val fromXHigh = AppJson.decodeFromString(AppSettings.serializer(), xhighJson)
         assertEquals(ThinkingMode.XHIGH, fromXHigh.generation.thinkingMode)
+
+        val fromMax = AppJson.decodeFromString(AppSettings.serializer(), maxJson)
+        assertEquals(ThinkingMode.MAX, fromMax.generation.thinkingMode)
+
+        val fromUltra = AppJson.decodeFromString(AppSettings.serializer(), ultraJson)
+        assertEquals(ThinkingMode.MAX, fromUltra.generation.thinkingMode)
     }
 
     @Test

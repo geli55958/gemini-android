@@ -190,6 +190,10 @@ class StreamManager(
                             ?: source.attachment?.extractedTextPreview
                     }
                 )
+                val effectiveSystemInstruction = ContextBuilder.appendCnBlindspotInstruction(
+                    base = builtContext.systemInstruction,
+                    isGeminiNative = provider.protocol == ProviderProtocol.GEMINI_NATIVE
+                )
 
                 val activeBranch = BranchResolver.resolveActiveBranch(conversation.messages)
                     .filter { item ->
@@ -225,7 +229,7 @@ class StreamManager(
                     provider = provider,
                     apiKey = apiKey,
                     model = modelConfig,
-                    systemInstruction = builtContext.systemInstruction,
+                    systemInstruction = effectiveSystemInstruction,
                     branchItems = activeBranch,
                     temperature = settings.generation.temperature,
                     topP = settings.generation.topP,

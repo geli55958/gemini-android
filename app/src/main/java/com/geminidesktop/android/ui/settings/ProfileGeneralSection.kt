@@ -1,51 +1,122 @@
 package com.geminidesktop.android.ui.settings
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.geminidesktop.android.data.files.AvatarImageCodec
 import com.geminidesktop.android.domain.model.GenerationDefaults
 import com.geminidesktop.android.domain.model.UserProfile
+import com.geminidesktop.android.ui.common.UserAvatar
 import com.geminidesktop.android.ui.theme.GeminiTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ProfileGeneralSection(
     profile: UserProfile,
     generation: GenerationDefaults,
-    onUpdateProfile: (UserProfile) -> Unit,
+    onSaveDisplayName: (String) -> Unit,
+    onUpdateAvatar: (String?) -> Unit,
+    onShowMessage: (String) -> Unit,
     onUpdateGeneration: (GenerationDefaults) -> Unit
 ) {
     val colors = GeminiTheme.colors
-    var displayName by remember(profile.displayName) { mutableStateOf(profile.displayName) }
-    var badgeText by remember(profile.badgeText) { mutableStateOf(profile.badgeText) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
-    LaunchedEffect(profile) {
+    var displayName by remember(profile.displayName) { mutableStateOf(profile.displayName) }
+    var isProcessingAvatar by remember { mutableStateOf(false) }
+
+    LaunchedEffect(profile.displayName) {
         displayName = profile.displayName
-        badgeText = profile.badgeText
     }
 
-    val hasChanges = displayName.trim() != profile.displayName || badgeText.trim() != profile.badgeText
+    fun handlePickedAvatarUri(uri: Uri?) {
+        if (uri == null || isProcessingAvatar) return
+        isProcessingAvatar = true
+        scope.launch {
+            val encoded = withContext(Dispatchers.IO) {
+                AvatarImageCodec.encodeAvatarFromUri(context.contentResolver, uri)
+            }
+            isProcessingAvatar = false
+            if (encoded != null) {
+                onUpdateAvatar(encoded)
+            } else {
+                onShowMessage("无法读取所选图片，请换一张图片重试")
+            }
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri -> handlePickedAvatarUri(uri) }
+
+    val fallbackPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri -> handlePickedAvatarUri(uri) }
+
+    fun launchAvatarPicker() {
+        if (isProcessingAvatar) return
+        runCatching {
+            photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        }.onFailure {
+            runCatching {
+                fallbackPickerLauncher.launch("image/*")
+            }.onFailure {
+                onShowMessage("无法打开相册，请检查系统权限")
+            }
+        }
+    }
+
+    val hasChanges = displayName.trim() != profile.displayName
+    val hasCustomAvatar = !profile.avatarDataUrl.isNullOrBlank()
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Surface(
@@ -56,13 +127,101 @@ fun ProfileGeneralSection(
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
                     text = "个人资料",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                     color = colors.textPrimary
                 )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Box(modifier = Modifier.size(72.dp)) {
+                        UserAvatar(
+                            displayName = displayName,
+                            avatarDataUrl = profile.avatarDataUrl,
+                            size = 72.dp,
+                            fallbackFontSize = 28.sp,
+                            onClick = { launchAvatarPicker() },
+                            onClickLabel = "选择自定义头像"
+                        )
+                        if (isProcessingAvatar) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.35f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.bgSurfaceElevated,
+                            border = BorderStroke(1.dp, colors.borderSubtle),
+                            shadowElevation = 2.dp,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(24.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.PhotoCamera,
+                                    contentDescription = null,
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "头像",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                            color = colors.textPrimary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "展示在主对话界面右上角",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = { launchAvatarPicker() },
+                                enabled = !isProcessingAvatar,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                            ) {
+                                Text(if (hasCustomAvatar) "更换头像" else "上传头像")
+                            }
+                            if (hasCustomAvatar) {
+                                TextButton(
+                                    onClick = { onUpdateAvatar(null) },
+                                    enabled = !isProcessingAvatar,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Text("恢复默认", color = colors.textSecondary)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = colors.borderSubtle)
 
                 OutlinedTextField(
                     value = displayName,
@@ -76,28 +235,12 @@ fun ProfileGeneralSection(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                OutlinedTextField(
-                    value = badgeText,
-                    onValueChange = { badgeText = it },
-                    label = { Text("侧边栏徽章文字") },
-                    supportingText = { Text("显示在抽屉底部个人资料区域") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
                     Button(
-                        onClick = {
-                            onUpdateProfile(
-                                profile.copy(
-                                    displayName = displayName.trim().ifBlank { "Gemini 用户" },
-                                    badgeText = badgeText.trim().ifBlank { "Gemini API" }
-                                )
-                            )
-                        },
+                        onClick = { onSaveDisplayName(displayName) },
                         enabled = hasChanges
                     ) {
                         Text("保存资料")

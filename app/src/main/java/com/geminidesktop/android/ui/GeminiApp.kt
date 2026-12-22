@@ -557,6 +557,7 @@ fun GeminiApp(
                                 modelName = uiState.activeModelDisplayName,
                                 thinkingMode = uiState.effectiveThinkingMode,
                                 userDisplayName = uiState.settings.profile.displayName,
+                                userAvatarDataUrl = uiState.settings.profile.avatarDataUrl,
                                 onOpenDrawer = {
                                     haptics.tap()
                                     viewModel.setDrawerOpen(true)

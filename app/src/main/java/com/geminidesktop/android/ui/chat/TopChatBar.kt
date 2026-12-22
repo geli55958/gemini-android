@@ -1,7 +1,6 @@
 package com.geminidesktop.android.ui.chat
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.domain.model.ThinkingMode
+import com.geminidesktop.android.ui.common.UserAvatar
 import com.geminidesktop.android.ui.theme.GeminiTheme
 
 /**
@@ -53,13 +53,14 @@ fun ThinkingMode.shortLabel(): String = when (this) {
  * Transparent edge-to-edge top app bar matching the 2026 Gemini Android design:
  * - Left: Minimalist 2-line hamburger menu icon (`=`, 48dp touch target) -> opens Push/Slide Drawer
  * - Left-center: Model & thinking tier trigger (`{modelName} {thinkingBadge} ∨`) -> opens ModelPickerSheet
- * - Right: Quick new chat compose icon (`✎`) + 32dp circular user avatar -> opens Settings
+ * - Right: Quick new chat compose icon (`✎`) + 40dp circular user avatar -> opens Settings
  */
 @Composable
 fun TopChatBar(
     modelName: String,
     thinkingMode: ThinkingMode,
     userDisplayName: String,
+    userAvatarDataUrl: String? = null,
     onOpenDrawer: () -> Unit,
     onOpenModelPicker: () -> Unit,
     onNewChat: () -> Unit,
@@ -73,14 +74,15 @@ fun TopChatBar(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .height(56.dp)
-            .padding(horizontal = 8.dp),
+            .padding(top = 4.dp)
+            .height(66.dp)
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Minimalist 2-line '=' drawer trigger (48dp touch target)
+        // Minimalist 2-line '=' drawer trigger (52dp touch target)
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(52.dp)
                 .clip(CircleShape)
                 .clickable(
                     role = Role.Button,
@@ -89,9 +91,9 @@ fun TopChatBar(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.size(20.dp)) {
-                val strokeWidth = 1.9.dp.toPx()
-                val gap = 6.dp.toPx()
+            Canvas(modifier = Modifier.size(22.dp)) {
+                val strokeWidth = 2.1.dp.toPx()
+                val gap = 7.dp.toPx()
                 val centerY = size.height / 2f
                 val topY = centerY - gap / 2f
                 val bottomY = centerY + gap / 2f
@@ -122,14 +124,14 @@ fun TopChatBar(
                     onClickLabel = "切换模型与思考档位",
                     onClick = onOpenModelPicker
                 )
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Start
         ) {
             Text(
                 text = modelName.ifBlank { "选择模型" },
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 18.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Medium
                 ),
                 color = colors.textPrimary,
@@ -137,22 +139,22 @@ fun TopChatBar(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(7.dp))
             Text(
                 text = thinkingMode.shortLabel(),
                 style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Normal
                 ),
                 color = colors.textTertiary,
                 maxLines = 1
             )
-            Spacer(modifier = Modifier.width(2.dp))
+            Spacer(modifier = Modifier.width(3.dp))
             Icon(
                 imageVector = Icons.Rounded.KeyboardArrowDown,
                 contentDescription = "选择模型",
                 tint = colors.textTertiary,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(22.dp)
             )
         }
 
@@ -160,42 +162,28 @@ fun TopChatBar(
         if (showNewChatButton) {
             IconButton(
                 onClick = onNewChat,
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Edit,
                     contentDescription = "新建对话",
                     tint = colors.textPrimary,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(24.dp)
                 )
             }
         }
 
-        Spacer(modifier = Modifier.width(4.dp))
+        Spacer(modifier = Modifier.width(6.dp))
 
-        // 32dp circular user avatar -> opens Settings
-        val initial = userDisplayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "G"
-        Box(
-            modifier = Modifier
-                .padding(end = 6.dp)
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(colors.bgSurfaceActive)
-                .clickable(
-                    role = Role.Button,
-                    onClickLabel = "打开设置",
-                    onClick = onOpenSettings
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = initial,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = colors.accentPrimary
-            )
-        }
+        // 40dp circular user avatar -> opens Settings
+        UserAvatar(
+            displayName = userDisplayName,
+            avatarDataUrl = userAvatarDataUrl,
+            size = 40.dp,
+            fallbackFontSize = 16.sp,
+            onClick = onOpenSettings,
+            onClickLabel = "打开设置",
+            modifier = Modifier.padding(end = 6.dp)
+        )
     }
 }

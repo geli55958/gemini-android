@@ -332,6 +332,25 @@ class SettingsViewModel(
         updateSettings { it.copy(profile = profile) }
     }
 
+    fun updateDisplayName(displayName: String) {
+        val normalized = displayName.trim().ifBlank { "Gemini 用户" }
+        updateSettings(successMessage = "个人资料已保存") { current ->
+            current.copy(profile = current.profile.copy(displayName = normalized))
+        }
+    }
+
+    fun updateAvatar(avatarDataUrl: String?) {
+        val normalized = avatarDataUrl?.takeIf { it.isNotBlank() }
+        val message = if (normalized == null) "已恢复默认头像" else "头像已更新"
+        updateSettings(successMessage = message) { current ->
+            current.copy(profile = current.profile.copy(avatarDataUrl = normalized))
+        }
+    }
+
+    fun showStatusMessage(message: String) {
+        _uiState.update { it.copy(statusMessage = message) }
+    }
+
     fun updateGeneration(generation: GenerationDefaults) {
         updateSettings { it.copy(generation = generation) }
     }
@@ -374,14 +393,18 @@ class SettingsViewModel(
         }
     }
 
-    private fun updateSettings(transform: (AppSettings) -> AppSettings) {
+    private fun updateSettings(
+        successMessage: String? = null,
+        transform: (AppSettings) -> AppSettings
+    ) {
         viewModelScope.launch {
             runCatching {
                 val updated = repository.updateSettings(transform)
                 _uiState.update {
                     it.copy(
                         settings = updated,
-                        cnEngineStatuses = CnEngineDiagnostics.snapshot(updated.cnSearch, cnCooldownStore)
+                        cnEngineStatuses = CnEngineDiagnostics.snapshot(updated.cnSearch, cnCooldownStore),
+                        statusMessage = successMessage ?: it.statusMessage
                     )
                 }
             }.onFailure { err ->

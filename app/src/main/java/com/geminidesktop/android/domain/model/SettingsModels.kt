@@ -35,7 +35,6 @@ enum class SidebarFilterScope {
 @Serializable
 data class UserProfile(
     val displayName: String = "Gemini 用户",
-    val badgeText: String = "Gemini API",
     val avatarDataUrl: String? = null
 )
 

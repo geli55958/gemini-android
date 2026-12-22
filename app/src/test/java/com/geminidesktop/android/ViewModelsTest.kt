@@ -393,10 +393,11 @@ class ViewModelsTest {
         assertTrue(savedProvider.apiKeyPreview.contains("••••"))
 
         // Update theme, font, glow, profile, generation
+        val sampleAvatarDataUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2m8AAAAASUVORK5CYII="
         vm.updateTheme(ThemeMode.DARK)
         vm.updateFontSize(FontSizeScale.LG)
         vm.updateGlowIntensity(GlowIntensity.SOFT)
-        vm.updateProfile(UserProfile(displayName = "Alice", badgeText = "Researcher"))
+        vm.updateProfile(UserProfile(displayName = "Alice", avatarDataUrl = sampleAvatarDataUrl))
         vm.updateGeneration(
             GenerationDefaults(
                 temperature = 0.35,
@@ -411,23 +412,48 @@ class ViewModelsTest {
                 s.fontSize == FontSizeScale.LG &&
                 s.glowIntensity == GlowIntensity.SOFT &&
                 s.profile.displayName == "Alice" &&
+                s.profile.avatarDataUrl == sampleAvatarDataUrl &&
                 s.generation.temperature == 0.35
         }
 
-        // Export backup JSON (must NOT contain raw secret)
+        // Atomic display name / avatar updates preserve the sibling field
+        vm.updateDisplayName("  Bob  ")
+        awaitCondition {
+            val p = vm.uiState.value.settings.profile
+            p.displayName == "Bob" && p.avatarDataUrl == sampleAvatarDataUrl
+        }
+
+        val updatedAvatarDataUrl = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAA=="
+        vm.updateAvatar(updatedAvatarDataUrl)
+        awaitCondition {
+            val p = vm.uiState.value.settings.profile
+            p.displayName == "Bob" && p.avatarDataUrl == updatedAvatarDataUrl
+        }
+
+        // Export backup JSON (must NOT contain raw secret, preserves avatarDataUrl)
         val exportedJson = vm.exportBackupJson()
         assertFalse(exportedJson.contains(rawSecret))
         assertTrue(exportedJson.contains("OpenAI Gateway"))
+        assertTrue(exportedJson.contains(updatedAvatarDataUrl))
+
+        // Clear avatar -> resets to null without affecting display name
+        vm.updateAvatar(null)
+        awaitCondition {
+            val p = vm.uiState.value.settings.profile
+            p.displayName == "Bob" && p.avatarDataUrl == null
+        }
 
         // Delete provider
         vm.deleteProvider(savedProvider.id)
         awaitCondition { vm.uiState.value.providers.isEmpty() }
 
-        // Import backup JSON (REPLACE) -> restores provider & settings
+        // Import backup JSON (REPLACE) -> restores provider & settings including avatar
         vm.importBackupJson(exportedJson, BackupImportMode.REPLACE)
         awaitCondition { vm.uiState.value.providers.size == 1 }
         assertEquals("OpenAI Gateway", vm.uiState.value.providers.first().name)
         assertEquals(ThemeMode.DARK, vm.uiState.value.settings.theme)
+        assertEquals("Bob", vm.uiState.value.settings.profile.displayName)
+        assertEquals(updatedAvatarDataUrl, vm.uiState.value.settings.profile.avatarDataUrl)
     }
 
     // -------------------------------------------------------------------------

@@ -186,7 +186,9 @@ fun SettingsScreen(
                 SettingsSection.PROFILE -> ProfileGeneralSection(
                     profile = uiState.settings.profile,
                     generation = uiState.settings.generation,
-                    onUpdateProfile = viewModel::updateProfile,
+                    onSaveDisplayName = viewModel::updateDisplayName,
+                    onUpdateAvatar = viewModel::updateAvatar,
+                    onShowMessage = viewModel::showStatusMessage,
                     onUpdateGeneration = viewModel::updateGeneration
                 )
 

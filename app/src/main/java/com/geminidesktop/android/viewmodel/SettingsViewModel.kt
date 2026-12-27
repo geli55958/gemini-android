@@ -21,6 +21,9 @@ import com.geminidesktop.android.domain.model.CnSearchSettings
 import com.geminidesktop.android.domain.model.FontSizeScale
 import com.geminidesktop.android.domain.model.GenerationDefaults
 import com.geminidesktop.android.domain.model.GlowIntensity
+import com.geminidesktop.android.domain.model.GlobalMemorySettings
+import com.geminidesktop.android.domain.model.MemoryCategory
+import com.geminidesktop.android.domain.model.MemoryEntry
 import com.geminidesktop.android.domain.model.ModelConfig
 import com.geminidesktop.android.domain.model.ProviderConfig
 import com.geminidesktop.android.domain.model.ProviderProtocol
@@ -62,6 +65,7 @@ data class SettingsUiState(
     val isFetchingModels: Boolean = false,
     val cnEngineStatuses: List<CnEngineStatus> = emptyList(),
     val cnResetConfirmed: Boolean = false,
+    val memories: List<MemoryEntry> = emptyList(),
     val statusMessage: String? = null
 )
 
@@ -90,6 +94,7 @@ class SettingsViewModel(
                 val providers = repository.listProviders()
                 val conversations = repository.listConversations()
                 val notebooks = repository.listNotebooks()
+                val memories = repository.listMemories()
                 val blobStats = blobStore.computeStats()
                 val stats = StorageStats(
                     conversationCount = conversations.size,
@@ -104,7 +109,8 @@ class SettingsViewModel(
                         providers = providers,
                         storageStats = stats,
                         cnEngineStatuses = CnEngineDiagnostics.snapshot(settings.cnSearch, cnCooldownStore),
-                        cnResetConfirmed = false
+                        cnResetConfirmed = false,
+                        memories = memories
                     )
                 }
             }.onFailure { err ->
@@ -390,6 +396,95 @@ class SettingsViewModel(
                 cnResetConfirmed = true,
                 statusMessage = "已重置所有引擎冷却状态与 Cookie"
             )
+        }
+    }
+
+    fun updateGlobalMemoryEnabled(enabled: Boolean) {
+        updateSettings { it.copy(memory = it.memory.copy(enabled = enabled)) }
+    }
+
+    fun updateAutoExtractMemory(enabled: Boolean) {
+        updateSettings { it.copy(memory = it.memory.copy(autoExtract = enabled)) }
+    }
+
+    fun updateCrossChatRecallEnabled(enabled: Boolean) {
+        updateSettings { it.copy(memory = it.memory.copy(crossChatRecallEnabled = enabled)) }
+    }
+
+    fun updateMaxRecallSnippets(count: Int) {
+        val clamped = count.coerceIn(
+            GlobalMemorySettings.MIN_RECALL_SNIPPETS,
+            GlobalMemorySettings.MAX_RECALL_SNIPPETS
+        )
+        updateSettings { it.copy(memory = it.memory.copy(maxRecallSnippets = clamped)) }
+    }
+
+    fun addMemory(content: String, category: MemoryCategory) {
+        val trimmed = content.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            runCatching {
+                repository.addMemory(content = trimmed, category = category)
+                val updated = repository.listMemories()
+                _uiState.update {
+                    it.copy(memories = updated, statusMessage = "已添加一条长期记忆")
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(statusMessage = "添加记忆失败：${err.message ?: "未知错误"}")
+                }
+            }
+        }
+    }
+
+    fun updateMemory(id: String, content: String, category: MemoryCategory) {
+        val trimmed = content.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            runCatching {
+                repository.updateMemory(id = id, content = trimmed, category = category)
+                val updated = repository.listMemories()
+                _uiState.update {
+                    it.copy(memories = updated, statusMessage = "记忆已更新")
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(statusMessage = "更新记忆失败：${err.message ?: "未知错误"}")
+                }
+            }
+        }
+    }
+
+    fun toggleMemory(id: String, enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching {
+                repository.toggleMemory(id = id, enabled = enabled)
+                val updated = repository.listMemories()
+                _uiState.update { it.copy(memories = updated) }
+            }
+        }
+    }
+
+    fun deleteMemory(id: String) {
+        viewModelScope.launch {
+            runCatching {
+                repository.deleteMemory(id)
+                val updated = repository.listMemories()
+                _uiState.update {
+                    it.copy(memories = updated, statusMessage = "已删除该记忆")
+                }
+            }
+        }
+    }
+
+    fun clearAllMemories() {
+        viewModelScope.launch {
+            runCatching {
+                repository.clearMemories()
+                _uiState.update {
+                    it.copy(memories = emptyList(), statusMessage = "已清空全部长期记忆")
+                }
+            }
         }
     }
 

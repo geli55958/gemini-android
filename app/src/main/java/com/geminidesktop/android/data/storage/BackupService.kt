@@ -12,11 +12,12 @@ data class BackupImportResult(
     val providersImported: Int,
     val conversationsImported: Int,
     val notebooksImported: Int,
-    val settingsRestored: Boolean
+    val settingsRestored: Boolean,
+    val memoriesImported: Int = 0
 )
 
 /**
- * Export/Import service for `WorkspaceBackupArchive` (schemaVersion = 1, 100% compatible with gemini-desktop).
+ * Export/Import service for `WorkspaceBackupArchive` (schemaVersion = 1, compatible with gemini-desktop).
  * Raw API keys are NEVER exported.
  */
 class BackupService(
@@ -33,6 +34,7 @@ class BackupService(
         }
         val conversations = repository.loadAllConversations()
         val notebooks = repository.loadAllNotebooks()
+        val memories = repository.listMemories()
 
         return WorkspaceBackupArchive(
             schemaVersion = Limits.SCHEMA_VERSION,
@@ -40,7 +42,8 @@ class BackupService(
             settings = settings,
             providers = providers,
             conversations = conversations,
-            notebooks = notebooks
+            notebooks = notebooks,
+            memories = memories
         )
     }
 
@@ -82,12 +85,14 @@ class BackupService(
             archive.conversations.forEach { conv ->
                 repository.saveConversation(conv)
             }
+            repository.replaceAllMemories(archive.memories)
 
             return BackupImportResult(
                 providersImported = archive.providers.size,
                 conversationsImported = archive.conversations.size,
                 notebooksImported = archive.notebooks.size,
-                settingsRestored = true
+                settingsRestored = true,
+                memoriesImported = archive.memories.size
             )
         }
 
@@ -133,11 +138,22 @@ class BackupService(
             }
         }
 
+        val existingMemoriesById = repository.listMemories().associateBy { it.id }
+        var memoriesImported = 0
+        archive.memories.forEach { incoming ->
+            val current = existingMemoriesById[incoming.id]
+            if (current == null || incoming.updatedAt >= current.updatedAt) {
+                repository.saveMemory(incoming)
+                memoriesImported++
+            }
+        }
+
         return BackupImportResult(
             providersImported = providersImported,
             conversationsImported = conversationsImported,
             notebooksImported = notebooksImported,
-            settingsRestored = true
+            settingsRestored = true,
+            memoriesImported = memoriesImported
         )
     }
 }

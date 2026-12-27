@@ -48,6 +48,7 @@ import com.geminidesktop.android.viewmodel.SettingsViewModel
 enum class SettingsSection(val label: String) {
     PROVIDERS("API 与模型"),
     CN_SEARCH("国内补盲"),
+    MEMORY("全局记忆"),
     APPEARANCE("外观与主题"),
     PROFILE("个人资料与常规"),
     GENERATION("生成参数"),
@@ -174,6 +175,20 @@ fun SettingsScreen(
                     onTimeoutChange = viewModel::updateCnSearchTimeout,
                     onResetRuntime = viewModel::resetCnSearchState,
                     onRefreshStatuses = viewModel::refreshCnEngineStatuses
+                )
+
+                SettingsSection.MEMORY -> MemorySettingsSection(
+                    memorySettings = uiState.settings.memory,
+                    memories = uiState.memories,
+                    onToggleGlobalMemory = viewModel::updateGlobalMemoryEnabled,
+                    onToggleAutoExtract = viewModel::updateAutoExtractMemory,
+                    onToggleCrossChatRecall = viewModel::updateCrossChatRecallEnabled,
+                    onMaxRecallSnippetsChange = viewModel::updateMaxRecallSnippets,
+                    onAddMemory = viewModel::addMemory,
+                    onUpdateMemory = viewModel::updateMemory,
+                    onToggleMemoryEntry = viewModel::toggleMemory,
+                    onDeleteMemoryEntry = viewModel::deleteMemory,
+                    onClearAllMemories = viewModel::clearAllMemories
                 )
 
                 SettingsSection.APPEARANCE -> AppearanceSettingsSection(

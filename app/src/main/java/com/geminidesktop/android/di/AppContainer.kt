@@ -12,6 +12,8 @@ import com.geminidesktop.android.data.api.StreamDataGateway
 import com.geminidesktop.android.data.api.StreamManager
 import com.geminidesktop.android.data.api.TitleGenerator
 import com.geminidesktop.android.data.files.FileBlobStore
+import com.geminidesktop.android.data.memory.GeminiMemoryAdapter
+import com.geminidesktop.android.data.memory.MemoryExtractor
 import com.geminidesktop.android.data.files.FileIngestionService
 import com.geminidesktop.android.data.search.cn.CnBlindspotSearchCoordinator
 import com.geminidesktop.android.data.search.cn.CnHttpClient
@@ -29,6 +31,7 @@ import com.geminidesktop.android.data.storage.SearchEngine
 import com.geminidesktop.android.data.storage.SecretVault
 import com.geminidesktop.android.domain.model.AppSettings
 import com.geminidesktop.android.domain.model.Conversation
+import com.geminidesktop.android.domain.model.MemoryEntry
 import com.geminidesktop.android.domain.model.Notebook
 import com.geminidesktop.android.domain.model.ProviderConfig
 import com.geminidesktop.android.domain.model.StreamChunkEvent
@@ -146,6 +149,26 @@ class AppContainer(
         geminiAdapter = geminiTitleAdapter
     )
 
+    private val geminiMemoryAdapter: GeminiMemoryAdapter = GeminiMemoryAdapter { baseUrl, apiKey, modelId, systemInstruction, userPrompt, customHeaders ->
+        runCatching {
+            geminiClient.generateNonStreaming(
+                baseUrl = baseUrl,
+                apiKey = apiKey,
+                modelId = modelId,
+                prompt = userPrompt,
+                systemInstruction = systemInstruction,
+                temperature = 0.1,
+                maxOutputTokens = 512,
+                customHeaders = customHeaders
+            )
+        }
+    }
+
+    val memoryExtractor: MemoryExtractor = MemoryExtractor(
+        openAiClient = openAIClient,
+        geminiAdapter = geminiMemoryAdapter
+    )
+
     private val streamDataGateway: StreamDataGateway = object : StreamDataGateway {
         override suspend fun getProvider(providerId: String): ProviderConfig? =
             repository.getProvider(providerId)
@@ -167,6 +190,9 @@ class AppContainer(
 
         override suspend fun readAttachmentExtractedText(blobSha256: String): String? =
             blobStore.readExtractedText(blobSha256)
+
+        override suspend fun listEnabledMemories(): List<MemoryEntry> =
+            repository.listEnabledMemories()
     }
 
     private val geminiStreamAdapter: GeminiStreamAdapter = GeminiStreamAdapter { req ->

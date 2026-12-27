@@ -8,7 +8,10 @@ import com.geminidesktop.android.data.api.StreamStartParams
 import com.geminidesktop.android.data.api.TitleGenerator
 import com.geminidesktop.android.data.search.cn.CnBlindspotSearchCoordinator
 import com.geminidesktop.android.data.search.cn.CnPreSearchPipeline
+import com.geminidesktop.android.data.memory.CrossChatRecallPipeline
+import com.geminidesktop.android.data.memory.MemoryExtractor
 import com.geminidesktop.android.data.storage.LocalRepository
+import com.geminidesktop.android.data.storage.SearchEngine
 import com.geminidesktop.android.di.AppContainer
 import com.geminidesktop.android.domain.model.AppSettings
 import com.geminidesktop.android.domain.model.Attachment
@@ -119,11 +122,15 @@ class ChatViewModel(
     private val repository: LocalRepository,
     private val streamManager: StreamManager,
     private val titleGenerator: TitleGenerator,
-    private val cnSearchCoordinator: CnBlindspotSearchCoordinator = CnBlindspotSearchCoordinator()
+    private val cnSearchCoordinator: CnBlindspotSearchCoordinator = CnBlindspotSearchCoordinator(),
+    private val searchEngine: SearchEngine = SearchEngine(repository),
+    private val memoryExtractor: MemoryExtractor? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
+
+    private val crossChatRecallPipeline = CrossChatRecallPipeline(searchEngine)
 
     private val cnPreSearchPipeline = CnPreSearchPipeline { rawQuery, cnConfig ->
         cnSearchCoordinator.search(
@@ -780,13 +787,20 @@ class ChatViewModel(
         val pipelineJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
             if (runCnPreSearch && targetUserMessageId != null && targetUserVersionId != null) {
                 try {
-                    val cnConfig = withContext(Dispatchers.IO) {
-                        repository.getSettings().cnSearch
+                    val currentSettings = withContext(Dispatchers.IO) {
+                        repository.getSettings()
+                    }
+                    val recallResult = withContext(Dispatchers.IO) {
+                        crossChatRecallPipeline.execute(
+                            rawUserText = targetUserText,
+                            excludeConversationId = conversationId,
+                            memorySettings = currentSettings.memory
+                        )
                     }
                     val preResult = cnPreSearchPipeline.execute(
                         rawUserText = targetUserText,
                         hasAttachments = targetUserHasAttachments,
-                        cnConfig = cnConfig,
+                        cnConfig = currentSettings.cnSearch,
                         onNotice = { notice ->
                             _uiState.update { s ->
                                 s.copy(
@@ -801,25 +815,37 @@ class ChatViewModel(
                         }
                     )
 
-                    if (preResult.didAttachContext &&
-                        preResult.apiContent != null &&
-                        preResult.cnSearchMeta != null
-                    ) {
+                    val composedApiContent = buildString {
+                        if (preResult.didAttachContext && preResult.apiContent != null) {
+                            append(preResult.apiContent)
+                        } else if (recallResult.didRecall) {
+                            append(targetUserText)
+                        }
+                        if (recallResult.didRecall && !recallResult.contextBlock.isNullOrBlank()) {
+                            if (isNotEmpty()) append("\n\n")
+                            append(recallResult.contextBlock)
+                        }
+                    }.takeIf { it.isNotBlank() }
+
+                    if (composedApiContent != null) {
                         val updatedConv = withContext(Dispatchers.IO) {
-                            repository.updateMessageVersion(
+                            var latest = repository.updateMessageVersion(
                                 conversationId = conversationId,
                                 messageId = targetUserMessageId,
                                 versionId = targetUserVersionId
                             ) { ver ->
-                                ver.copy(apiContent = preResult.apiContent)
+                                ver.copy(apiContent = composedApiContent)
                             }
-                            repository.updateMessageVersion(
-                                conversationId = conversationId,
-                                messageId = assistantMessageId,
-                                versionId = assistantVersionId
-                            ) { ver ->
-                                ver.copy(cnSearchMeta = preResult.cnSearchMeta)
+                            if (preResult.didAttachContext && preResult.cnSearchMeta != null) {
+                                latest = repository.updateMessageVersion(
+                                    conversationId = conversationId,
+                                    messageId = assistantMessageId,
+                                    versionId = assistantVersionId
+                                ) { ver ->
+                                    ver.copy(cnSearchMeta = preResult.cnSearchMeta)
+                                } ?: latest
                             }
+                            latest
                         }
                         if (updatedConv != null) {
                             _uiState.update { s ->
@@ -903,7 +929,8 @@ class ChatViewModel(
                     providerId = providerId,
                     modelId = modelId,
                     shouldAutoTitle = shouldAutoTitle,
-                    firstUserMessage = firstUserMessage
+                    firstUserMessage = firstUserMessage,
+                    turnUserMessage = targetUserText
                 )
             }
         }
@@ -919,7 +946,8 @@ class ChatViewModel(
         providerId: String,
         modelId: String,
         shouldAutoTitle: Boolean,
-        firstUserMessage: String
+        firstUserMessage: String,
+        turnUserMessage: String = ""
     ) {
         when (event) {
             is StreamChunkEvent.Start -> Unit
@@ -1004,6 +1032,22 @@ class ChatViewModel(
                         providerId = providerId,
                         modelId = modelId,
                         userMessage = firstUserMessage,
+                        assistantReply = finalVersion?.content
+                    )
+                }
+
+                val memSettings = _uiState.value.settings.memory
+                if (event.status == MessageStatus.COMPLETED &&
+                    memSettings.enabled &&
+                    memSettings.autoExtract &&
+                    memoryExtractor != null &&
+                    turnUserMessage.isNotBlank()
+                ) {
+                    triggerMemoryExtraction(
+                        conversationId = conversationId,
+                        providerId = providerId,
+                        modelId = modelId,
+                        userMessage = turnUserMessage,
                         assistantReply = finalVersion?.content
                     )
                 }
@@ -1157,6 +1201,41 @@ class ChatViewModel(
         }
     }
 
+    private fun triggerMemoryExtraction(
+        conversationId: String,
+        providerId: String,
+        modelId: String,
+        userMessage: String,
+        assistantReply: String?
+    ) {
+        val extractor = memoryExtractor ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val provider = repository.getProvider(providerId) ?: return@runCatching
+                val apiKey = repository.resolveApiKey(providerId)
+                val existing = repository.listMemories()
+                val ops = extractor.extractOperations(
+                    provider = provider,
+                    apiKey = apiKey,
+                    modelId = modelId,
+                    existingMemories = existing,
+                    userMessage = userMessage,
+                    assistantReply = assistantReply
+                )
+                if (ops.isEmpty()) return@runCatching
+                val latestExisting = repository.listMemories()
+                val applied = extractor.applyOperations(
+                    existing = latestExisting,
+                    operations = ops,
+                    conversationId = conversationId
+                )
+                if (applied.hasChanges) {
+                    repository.replaceAllMemories(applied.updatedMemories)
+                }
+            }
+        }
+    }
+
     private fun resolveProviderAndModel(
         providers: List<ProviderConfig>,
         preferredProviderId: String?,
@@ -1185,7 +1264,9 @@ class ChatViewModel(
                         repository = container.repository,
                         streamManager = container.streamManager,
                         titleGenerator = container.titleGenerator,
-                        cnSearchCoordinator = container.cnSearchCoordinator
+                        cnSearchCoordinator = container.cnSearchCoordinator,
+                        searchEngine = container.searchEngine,
+                        memoryExtractor = container.memoryExtractor
                     ) as T
                 }
             }

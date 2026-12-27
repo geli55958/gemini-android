@@ -3,6 +3,7 @@ package com.geminidesktop.android.data.api
 import com.geminidesktop.android.domain.model.AppSettings
 import com.geminidesktop.android.domain.model.Attachment
 import com.geminidesktop.android.domain.model.Conversation
+import com.geminidesktop.android.domain.model.MemoryEntry
 import com.geminidesktop.android.domain.model.MessageStatus
 import com.geminidesktop.android.domain.model.ModelCapabilities
 import com.geminidesktop.android.domain.model.ModelConfig
@@ -39,6 +40,7 @@ interface StreamDataGateway {
     suspend fun getAppSettings(): AppSettings
     suspend fun readAttachmentBytes(blobSha256: String): ByteArray?
     suspend fun readAttachmentExtractedText(blobSha256: String): String?
+    suspend fun listEnabledMemories(): List<MemoryEntry> = emptyList()
 }
 
 data class UnifiedStreamRequest(
@@ -180,6 +182,12 @@ class StreamManager(
                     }
                 }
 
+                val enabledMemories = if (settings.memory.enabled) {
+                    dataGateway.listEnabledMemories()
+                } else {
+                    emptyList()
+                }
+
                 val builtContext = ContextBuilder.buildSystemInstruction(
                     globalSystemPrompt = settings.generation.globalSystemPrompt,
                     conversationSystemPromptOverride = conversation.systemPromptOverride,
@@ -188,7 +196,9 @@ class StreamManager(
                         preloadedSourceTexts[source.id]
                             ?: source.inlineText
                             ?: source.attachment?.extractedTextPreview
-                    }
+                    },
+                    memories = enabledMemories,
+                    maxMemoryEntries = settings.memory.normalizedMaxMemoryEntries
                 )
                 val effectiveSystemInstruction = ContextBuilder.appendCnBlindspotInstruction(
                     base = builtContext.systemInstruction,

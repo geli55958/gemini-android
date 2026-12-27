@@ -5,6 +5,8 @@ import com.geminidesktop.android.domain.model.AttachmentExtractionStatus
 import com.geminidesktop.android.domain.model.Conversation
 import com.geminidesktop.android.domain.model.ConversationSummary
 import com.geminidesktop.android.domain.model.Limits
+import com.geminidesktop.android.domain.model.MemoryCategory
+import com.geminidesktop.android.domain.model.MemoryEntry
 import com.geminidesktop.android.domain.model.Message
 import com.geminidesktop.android.domain.model.MessageVersion
 import com.geminidesktop.android.domain.model.Notebook
@@ -41,6 +43,12 @@ private data class NotebooksIndexFile(
     val items: List<NotebookSummary> = emptyList()
 )
 
+@Serializable
+private data class MemoriesFile(
+    val schemaVersion: Int = Limits.SCHEMA_VERSION,
+    val items: List<MemoryEntry> = emptyList()
+)
+
 /**
  * Mutex-serialized atomic JSON repository for settings, providers, conversations, and notebooks.
  */
@@ -57,6 +65,7 @@ class LocalRepository(
     private val conversationsIndexFile = File(rootDir, "conversations_index.json")
     private val notebooksDir = File(rootDir, "notebooks")
     private val notebooksIndexFile = File(rootDir, "notebooks_index.json")
+    private val memoriesFile = File(rootDir, "memories.json")
 
     private fun ensureDirs() {
         rootDir.mkdirs()
@@ -768,6 +777,124 @@ class LocalRepository(
     }
 
     // -------------------------------------------------------------------------
+    // Global Long-Term Memories
+    // -------------------------------------------------------------------------
+
+    suspend fun listMemories(): List<MemoryEntry> = mutex.withLock {
+        ensureDirs()
+        loadMemoriesLocked().sortedByDescending { it.updatedAt }
+    }
+
+    suspend fun listEnabledMemories(): List<MemoryEntry> = mutex.withLock {
+        ensureDirs()
+        loadMemoriesLocked()
+            .filter { it.enabled && it.content.isNotBlank() }
+            .sortedByDescending { it.updatedAt }
+    }
+
+    suspend fun saveMemory(entry: MemoryEntry): MemoryEntry = mutex.withLock {
+        ensureDirs()
+        val current = loadMemoriesLocked().toMutableList()
+        val idx = current.indexOfFirst { it.id == entry.id }
+        if (idx >= 0) {
+            current[idx] = entry
+        } else {
+            current.add(0, entry)
+        }
+        saveMemoriesLocked(current)
+        entry
+    }
+
+    suspend fun addMemory(
+        content: String,
+        category: MemoryCategory = MemoryCategory.FACT,
+        sourceConversationId: String? = null,
+        nowMs: Long = System.currentTimeMillis()
+    ): MemoryEntry = mutex.withLock {
+        ensureDirs()
+        val entry = MemoryEntry(
+            id = "mem_${UUID.randomUUID().toString().replace("-", "").take(12)}",
+            category = category,
+            content = content.trim(),
+            enabled = true,
+            sourceConversationId = sourceConversationId,
+            createdAt = nowMs,
+            updatedAt = nowMs
+        )
+        val current = loadMemoriesLocked().toMutableList()
+        current.add(0, entry)
+        saveMemoriesLocked(current)
+        entry
+    }
+
+    suspend fun updateMemory(
+        id: String,
+        content: String,
+        category: MemoryCategory,
+        nowMs: Long = System.currentTimeMillis()
+    ): MemoryEntry? = mutex.withLock {
+        ensureDirs()
+        val current = loadMemoriesLocked().toMutableList()
+        val idx = current.indexOfFirst { it.id == id }
+        if (idx < 0) return@withLock null
+        val updated = current[idx].copy(
+            content = content.trim(),
+            category = category,
+            updatedAt = nowMs
+        )
+        current[idx] = updated
+        saveMemoriesLocked(current)
+        updated
+    }
+
+    suspend fun toggleMemory(id: String, enabled: Boolean? = null): MemoryEntry? = mutex.withLock {
+        ensureDirs()
+        val current = loadMemoriesLocked().toMutableList()
+        val idx = current.indexOfFirst { it.id == id }
+        if (idx < 0) return@withLock null
+        val old = current[idx]
+        val updated = old.copy(
+            enabled = enabled ?: !old.enabled,
+            updatedAt = System.currentTimeMillis()
+        )
+        current[idx] = updated
+        saveMemoriesLocked(current)
+        updated
+    }
+
+    suspend fun deleteMemory(id: String): Boolean = mutex.withLock {
+        ensureDirs()
+        val current = loadMemoriesLocked()
+        val remaining = current.filterNot { it.id == id }
+        if (remaining.size == current.size) return@withLock false
+        saveMemoriesLocked(remaining)
+        true
+    }
+
+    suspend fun replaceAllMemories(entries: List<MemoryEntry>): List<MemoryEntry> = mutex.withLock {
+        ensureDirs()
+        val sorted = entries.sortedByDescending { it.updatedAt }
+        saveMemoriesLocked(sorted)
+        sorted
+    }
+
+    suspend fun clearMemories() = mutex.withLock {
+        ensureDirs()
+        AtomicFileStore.deleteQuietly(memoriesFile)
+    }
+
+    private fun loadMemoriesLocked(): List<MemoryEntry> {
+        return AtomicFileStore.readJsonOrNull<MemoriesFile>(memoriesFile)?.items.orEmpty()
+    }
+
+    private fun saveMemoriesLocked(items: List<MemoryEntry>) {
+        AtomicFileStore.writeJsonAtomic(
+            memoriesFile,
+            MemoriesFile(items = items.sortedByDescending { it.updatedAt })
+        )
+    }
+
+    // -------------------------------------------------------------------------
     // Maintenance, Blob GC & Clear All
     // -------------------------------------------------------------------------
 
@@ -804,6 +931,7 @@ class LocalRepository(
             AtomicFileStore.deleteQuietly(notebooksIndexFile)
             AtomicFileStore.deleteQuietly(settingsFile)
             AtomicFileStore.deleteQuietly(providersFile)
+            AtomicFileStore.deleteQuietly(memoriesFile)
         }
         blobStore.clearAll()
         if (clearSecrets) {

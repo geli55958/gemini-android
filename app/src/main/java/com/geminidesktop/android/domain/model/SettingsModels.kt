@@ -59,7 +59,8 @@ data class AppSettings(
     val activeModelId: String? = null,
     val profile: UserProfile = UserProfile(),
     val generation: GenerationDefaults = GenerationDefaults(),
-    val cnSearch: CnSearchSettings = CnSearchSettings()
+    val cnSearch: CnSearchSettings = CnSearchSettings(),
+    val memory: GlobalMemorySettings = GlobalMemorySettings()
 )
 
 @Serializable
@@ -69,5 +70,6 @@ data class WorkspaceBackupArchive(
     val settings: AppSettings,
     val providers: List<ProviderConfig>,
     val conversations: List<Conversation>,
-    val notebooks: List<Notebook>
+    val notebooks: List<Notebook>,
+    val memories: List<MemoryEntry> = emptyList()
 )

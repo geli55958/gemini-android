@@ -1,5 +1,6 @@
 package com.geminidesktop.android.ui.chat
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,14 +28,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.geminidesktop.android.R
 import com.geminidesktop.android.domain.model.GlowIntensity
-import com.geminidesktop.android.ui.common.GeminiStar
-import com.geminidesktop.android.ui.common.GeminiStarState
 import com.geminidesktop.android.ui.theme.GeminiTheme
 
 /**
@@ -97,7 +99,7 @@ fun Modifier.geminiAmbientGlow(
 /**
  * Full-height Home empty state hero (1:1 with Reference Images 3 & 5):
  * - Signature bottom sky-blue radial ambient glow (respects [GlowIntensity])
- * - Centered upper-middle 38dp 4-color [GeminiStar] + 16dp gap + 28sp Regular greeting
+ * - Centered upper-middle 64dp app logo icon + 16dp gap + 28sp Regular greeting
  * - Subtle unconfigured API pill ONLY when `!hasConfiguredProvider`
  * - Zero `聊天 | 任务` or `对话 | 任务` toggle pill.
  */
@@ -145,9 +147,13 @@ fun HomeHero(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            GeminiStar(
-                size = 38.dp,
-                state = GeminiStarState.IDLE
+            Image(
+                painter = painterResource(id = R.drawable.ic_home_logo),
+                contentDescription = null,
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(RoundedCornerShape(15.dp)),
+                contentScale = ContentScale.Fit
             )
 
             Spacer(modifier = Modifier.height(16.dp))

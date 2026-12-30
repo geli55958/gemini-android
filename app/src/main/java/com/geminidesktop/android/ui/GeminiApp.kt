@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -17,16 +18,23 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,9 +42,15 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -52,6 +66,7 @@ import com.geminidesktop.android.ui.chat.CnSearchChip
 import com.geminidesktop.android.ui.chat.FloatingComposer
 import com.geminidesktop.android.ui.chat.HomeHero
 import com.geminidesktop.android.ui.chat.ModelPickerSheet
+import com.geminidesktop.android.ui.chat.ScrollToBottomFab
 import com.geminidesktop.android.ui.chat.TopChatBar
 import com.geminidesktop.android.ui.chat.geminiAmbientGlow
 import com.geminidesktop.android.ui.common.ConfirmDialog
@@ -535,23 +550,28 @@ fun GeminiApp(
                     } else {
                         val activeMessages = uiState.activeBranchMessages
                         val isEmptyHome = uiState.activeConversation == null || activeMessages.isEmpty()
+                        val chatListState = rememberLazyListState()
+                        val density = LocalDensity.current
+                        var floatingBottomHeightPx by remember { mutableIntStateOf(0) }
+                        val floatingBottomHeightDp = with(density) { floatingBottomHeightPx.toDp() }
+                        val showScrollToBottom by remember(chatListState, activeMessages.size, isEmptyHome) {
+                            derivedStateOf {
+                                !isEmptyHome && activeMessages.isNotEmpty() && chatListState.canScrollForward
+                            }
+                        }
+                        val cardShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+
+                        // Reset scroll state cleanly when switching conversations
+                        LaunchedEffect(uiState.activeConversation?.id) {
+                            if (activeMessages.isNotEmpty()) {
+                                chatListState.scrollToItem(activeMessages.lastIndex)
+                            }
+                        }
+
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(colors.bgCanvas)
-                                .then(
-                                    if (isEmptyHome) {
-                                        Modifier.geminiAmbientGlow(
-                                            glowIntensity = uiState.settings.glowIntensity,
-                                            isDark = colors.isDark,
-                                            coreColor = colors.glowBottomCore,
-                                            midColor = colors.glowBottomMid,
-                                            edgeColor = colors.glowBottomEdge
-                                        )
-                                    } else {
-                                        Modifier
-                                    }
-                                )
+                                .background(colors.bgBackdrop)
                         ) {
                             TopChatBar(
                                 modelName = uiState.activeModelDisplayName,
@@ -567,118 +587,206 @@ fun GeminiApp(
                                 onOpenSettings = { openSettings() }
                             )
 
-                            Box(
+                            // Claude-style full-bleed rounded-top white card sheet extending to bottom edge
+                            Surface(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
-                            ) {
-                                if (isEmptyHome) {
-                                    HomeHero(
-                                        displayName = uiState.settings.profile.displayName,
-                                        hasConfiguredProvider = uiState.hasConfiguredProvider,
-                                        glowIntensity = uiState.settings.glowIntensity,
-                                        onOpenSettings = { openSettings() },
-                                        drawAmbientGlow = false
-                                    )
-                                } else {
-                                    ChatThread(
-                                        messages = activeMessages,
-                                        streamPhase = uiState.streamPhase,
-                                        streamingMessageId = uiState.streamingMessageId,
-                                        cnSearchNotice = uiState.cnSearchNotice,
-                                        activeErrorMessage = uiState.errorBanner?.message,
-                                        activeErrorStatusCode = uiState.errorBanner?.statusCode,
-                                        onEditUserMessage = { msgId, newText ->
-                                            viewModel.editAndResend(msgId, newText)
-                                        },
-                                        onSwitchVersion = { msgId, versionIdx ->
-                                            haptics.tap()
-                                            viewModel.switchVersion(msgId, versionIdx)
-                                        },
-                                        onAttachmentClick = { attachment ->
-                                            previewAttachment = attachment
-                                        },
-                                        onCopyAssistant = { text ->
-                                            haptics.tap()
-                                            clipboard.setText(AnnotatedString(text))
-                                            scope.launch {
-                                                snackbarHostState.showSnackbar("已复制到剪贴板")
-                                            }
-                                        },
-                                        onRegenerateAssistant = { msgId ->
-                                            haptics.tap()
-                                            viewModel.regenerate(msgId)
-                                        },
-                                        onShareAssistant = { text ->
-                                            sharePlainText(
-                                                context = context,
-                                                subject = uiState.activeConversation?.title ?: "Gemini 回复",
-                                                text = text
-                                            )
-                                        },
-                                        onSaveToNotebook = { msgId, content ->
-                                            val convId = uiState.activeConversation?.id.orEmpty()
-                                            saveToNotebookTarget = SaveToNotebookTarget(
-                                                conversationId = convId,
-                                                messageId = msgId,
-                                                initialTitle = "",
-                                                content = content,
-                                                initialNotebookId = uiState.activeConversation?.notebookId
-                                            )
-                                        },
-                                        onRetryError = { viewModel.retryLastError() },
-                                        onOpenSettings = { openSettings() },
-                                        contentPadding = PaddingValues(top = 8.dp, bottom = 20.dp),
-                                        markdownContent = { text ->
-                                            MarkdownRenderer(
-                                                markdown = text,
-                                                onCodePreviewClick = { code, language ->
-                                                    codePreviewTarget = code to language
-                                                }
-                                            )
-                                        }
-                                    )
-                                }
-                            }
-
-                            FloatingComposer(
-                                value = uiState.draftText,
-                                onValueChange = { viewModel.updateDraftText(it) },
-                                onSend = {
-                                    haptics.tap()
-                                    viewModel.sendMessage()
-                                },
-                                onStop = { viewModel.stopGeneration() },
-                                onAttachClick = {
-                                    filePickerTarget = FilePickerTarget.CHAT
-                                    showAttachSheet = true
-                                },
-                                isStreaming = uiState.isStreaming,
-                                canSend = uiState.canSend,
-                                sendOnEnter = uiState.settings.generation.sendOnEnter,
-                                topBarContent = {
-                                    CnSearchChip(
-                                        mode = uiState.cnSearchMode,
-                                        onSelected = { mode -> viewModel.setCnSearchMode(mode) }
-                                    )
-                                },
-                                attachmentStrip = if (uiState.pendingAttachments.isNotEmpty()) {
-                                    {
-                                        AttachmentChipStrip(
-                                            attachments = uiState.pendingAttachments,
-                                            onPreview = { att -> previewAttachment = att },
-                                            editable = true,
-                                            onRemove = { att -> viewModel.removePendingAttachment(att.id) },
-                                            resolveBlobFile = { att ->
-                                                blobStore.rawFile(att.blobSha256).takeIf { it.isFile }
-                                            },
-                                            modifier = Modifier.padding(bottom = 8.dp)
-                                        )
-                                    }
+                                    .shadow(
+                                        elevation = if (colors.isDark) 0.dp else 2.dp,
+                                        shape = cardShape,
+                                        clip = false
+                                    ),
+                                shape = cardShape,
+                                color = colors.bgChatCard,
+                                border = if (colors.isDark) {
+                                    BorderStroke(0.5.dp, colors.borderSubtle)
                                 } else {
                                     null
                                 }
-                            )
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .then(
+                                            if (isEmptyHome) {
+                                                Modifier.geminiAmbientGlow(
+                                                    glowIntensity = uiState.settings.glowIntensity,
+                                                    isDark = colors.isDark,
+                                                    coreColor = colors.glowBottomCore,
+                                                    midColor = colors.glowBottomMid,
+                                                    edgeColor = colors.glowBottomEdge
+                                                )
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                ) {
+                                    // Layer 0: Full-bleed HomeHero or ChatThread scrolling behind floating controls
+                                    if (isEmptyHome) {
+                                        HomeHero(
+                                            displayName = uiState.settings.profile.displayName,
+                                            hasConfiguredProvider = uiState.hasConfiguredProvider,
+                                            glowIntensity = uiState.settings.glowIntensity,
+                                            onOpenSettings = { openSettings() },
+                                            drawAmbientGlow = false,
+                                            modifier = Modifier.padding(bottom = 112.dp)
+                                        )
+                                    } else {
+                                        ChatThread(
+                                            messages = activeMessages,
+                                            streamPhase = uiState.streamPhase,
+                                            streamingMessageId = uiState.streamingMessageId,
+                                            cnSearchNotice = uiState.cnSearchNotice,
+                                            activeErrorMessage = uiState.errorBanner?.message,
+                                            activeErrorStatusCode = uiState.errorBanner?.statusCode,
+                                            onEditUserMessage = { msgId, newText ->
+                                                viewModel.editAndResend(msgId, newText)
+                                            },
+                                            onSwitchVersion = { msgId, versionIdx ->
+                                                haptics.tap()
+                                                viewModel.switchVersion(msgId, versionIdx)
+                                            },
+                                            onAttachmentClick = { attachment ->
+                                                previewAttachment = attachment
+                                            },
+                                            onCopyAssistant = { text ->
+                                                haptics.tap()
+                                                clipboard.setText(AnnotatedString(text))
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar("已复制到剪贴板")
+                                                }
+                                            },
+                                            onRegenerateAssistant = { msgId ->
+                                                haptics.tap()
+                                                viewModel.regenerate(msgId)
+                                            },
+                                            onShareAssistant = { text ->
+                                                sharePlainText(
+                                                    context = context,
+                                                    subject = uiState.activeConversation?.title ?: "Gemini 回复",
+                                                    text = text
+                                                )
+                                            },
+                                            onSaveToNotebook = { msgId, content ->
+                                                val convId = uiState.activeConversation?.id.orEmpty()
+                                                saveToNotebookTarget = SaveToNotebookTarget(
+                                                    conversationId = convId,
+                                                    messageId = msgId,
+                                                    initialTitle = "",
+                                                    content = content,
+                                                    initialNotebookId = uiState.activeConversation?.notebookId
+                                                )
+                                            },
+                                            onRetryError = { viewModel.retryLastError() },
+                                            onOpenSettings = { openSettings() },
+                                            listState = chatListState,
+                                            showBuiltInScrollToBottomFab = false,
+                                            contentPadding = PaddingValues(
+                                                top = 18.dp,
+                                                bottom = floatingBottomHeightDp + 16.dp
+                                            ),
+                                            markdownContent = { text ->
+                                                MarkdownRenderer(
+                                                    markdown = text,
+                                                    onCodePreviewClick = { code, language ->
+                                                        codePreviewTarget = code to language
+                                                    }
+                                                )
+                                            }
+                                        )
+                                    }
+
+                                    // Layer 1: Soft bottom fade scrim ONLY behind the composer (no hard rectangle)
+                                    if (!isEmptyHome) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomCenter)
+                                                .fillMaxWidth()
+                                                .height(82.dp)
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        colorStops = arrayOf(
+                                                            0.0f to Color.Transparent,
+                                                            0.55f to colors.bgChatCard.copy(alpha = 0.72f),
+                                                            1.0f to colors.bgChatCard.copy(alpha = 0.96f)
+                                                        )
+                                                    )
+                                                )
+                                        )
+                                    }
+
+                                    // Layer 2: Truly transparent floating utility row + elevated composer pill
+                                    Column(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .navigationBarsPadding()
+                                            .imePadding()
+                                            .onSizeChanged { size ->
+                                                floatingBottomHeightPx = size.height
+                                            }
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                                        ) {
+                                            CnSearchChip(
+                                                mode = uiState.cnSearchMode,
+                                                onSelected = { mode -> viewModel.setCnSearchMode(mode) },
+                                                modifier = Modifier.align(Alignment.CenterStart)
+                                            )
+
+                                            ScrollToBottomFab(
+                                                visible = showScrollToBottom,
+                                                onClick = {
+                                                    scope.launch {
+                                                        val lastIndex = (chatListState.layoutInfo.totalItemsCount - 1)
+                                                            .coerceAtLeast(0)
+                                                        chatListState.animateScrollToItem(lastIndex)
+                                                    }
+                                                },
+                                                modifier = Modifier.align(Alignment.Center)
+                                            )
+                                        }
+
+                                        FloatingComposer(
+                                            value = uiState.draftText,
+                                            onValueChange = { viewModel.updateDraftText(it) },
+                                            onSend = {
+                                                haptics.tap()
+                                                viewModel.sendMessage()
+                                            },
+                                            onStop = { viewModel.stopGeneration() },
+                                            onAttachClick = {
+                                                filePickerTarget = FilePickerTarget.CHAT
+                                                showAttachSheet = true
+                                            },
+                                            isStreaming = uiState.isStreaming,
+                                            canSend = uiState.canSend,
+                                            sendOnEnter = uiState.settings.generation.sendOnEnter,
+                                            applyInsets = false,
+                                            attachmentStrip = if (uiState.pendingAttachments.isNotEmpty()) {
+                                                {
+                                                    AttachmentChipStrip(
+                                                        attachments = uiState.pendingAttachments,
+                                                        onPreview = { att -> previewAttachment = att },
+                                                        editable = true,
+                                                        onRemove = { att -> viewModel.removePendingAttachment(att.id) },
+                                                        resolveBlobFile = { att ->
+                                                            blobStore.rawFile(att.blobSha256).takeIf { it.isFile }
+                                                        },
+                                                        modifier = Modifier.padding(bottom = 8.dp)
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -62,14 +62,7 @@ import com.geminidesktop.android.domain.model.AttachmentKind
 import com.geminidesktop.android.domain.model.Message
 import com.geminidesktop.android.ui.theme.GeminiTheme
 
-private val UserBubbleLightBg = Color(0xFFF1F3F4)
-private val UserBubbleDarkBg = Color(0xFF282A2C)
-private val UserBubbleShape = RoundedCornerShape(
-    topStart = 22.dp,
-    topEnd = 22.dp,
-    bottomEnd = 6.dp,
-    bottomStart = 22.dp
-)
+private val UserBubbleShape = RoundedCornerShape(22.dp)
 
 /**
  * Right-aligned soft tonal user message bubble with optional attachment chips,
@@ -86,7 +79,7 @@ fun UserMessageBubble(
 ) {
     val colors = GeminiTheme.colors
     val version = message.activeVersion()
-    val bubbleBg = if (colors.isDark) UserBubbleDarkBg else UserBubbleLightBg
+    val bubbleBg = colors.bgUserBubble
 
     var isEditing by remember(message.id, version.id) { mutableStateOf(false) }
     var draftText by remember(message.id, version.id) { mutableStateOf(version.content) }
@@ -94,7 +87,7 @@ fun UserMessageBubble(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.End
     ) {
         // Optional attachment chips above bubble
@@ -179,7 +172,7 @@ fun UserMessageBubble(
                     .widthIn(max = 316.dp)
                     .clip(UserBubbleShape)
                     .background(bubbleBg)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 11.dp)
             ) {
                 SelectionContainer {
                     Text(

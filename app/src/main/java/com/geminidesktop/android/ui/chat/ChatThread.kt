@@ -50,6 +50,7 @@ fun ChatThread(
     onOpenSettings: (() -> Unit)? = null,
     listState: LazyListState = rememberLazyListState(),
     contentPadding: PaddingValues = PaddingValues(top = 12.dp, bottom = 24.dp),
+    showBuiltInScrollToBottomFab: Boolean = true,
     modifier: Modifier = Modifier,
     markdownContent: @Composable (String) -> Unit = { text ->
         androidx.compose.foundation.text.selection.SelectionContainer {
@@ -178,18 +179,20 @@ fun ChatThread(
             }
         }
 
-        ScrollToBottomFab(
-            visible = showScrollToBottom,
-            onClick = {
-                userScrolledAway = false
-                coroutineScope.launch {
-                    val lastIndex = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-                    listState.animateScrollToItem(lastIndex)
-                }
-            },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 12.dp)
-        )
+        if (showBuiltInScrollToBottomFab) {
+            ScrollToBottomFab(
+                visible = showScrollToBottom,
+                onClick = {
+                    userScrolledAway = false
+                    coroutineScope.launch {
+                        val lastIndex = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                        listState.animateScrollToItem(lastIndex)
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp)
+            )
+        }
     }
 }

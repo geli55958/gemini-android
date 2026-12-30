@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -22,8 +22,7 @@ import com.geminidesktop.android.ui.theme.GeminiMotion
 import com.geminidesktop.android.ui.theme.GeminiTheme
 
 /**
- * Subtle floating circular down-arrow pill that appears when the user scrolls
- * away from the bottom of the chat thread.
+ * Crisp circular floating down-arrow pill (Claude style) appearing when scrolled up.
  */
 @Composable
 fun ScrollToBottomFab(
@@ -50,20 +49,20 @@ fun ScrollToBottomFab(
         Surface(
             onClick = onClick,
             shape = CircleShape,
-            color = colors.bgSurfaceElevated,
-            border = BorderStroke(1.dp, colors.borderSubtle),
-            shadowElevation = 4.dp,
-            modifier = Modifier.size(40.dp)
+            color = colors.bgFloatingPill,
+            border = BorderStroke(0.8.dp, colors.borderSubtle),
+            shadowElevation = if (colors.isDark) 6.dp else 5.dp,
+            modifier = Modifier.size(38.dp)
         ) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    imageVector = Icons.Rounded.ArrowDownward,
                     contentDescription = "回到底部",
                     tint = colors.textPrimary,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }

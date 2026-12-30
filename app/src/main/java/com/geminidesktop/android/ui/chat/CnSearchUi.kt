@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -69,16 +70,17 @@ fun CnSearchChip(
     Box(modifier = modifier) {
         Surface(
             modifier = Modifier
-                .clip(RoundedCornerShape(50))
+                .clip(CircleShape)
                 .clickable(
                     role = Role.Button,
                     onClick = { open = true }
                 ),
-            shape = RoundedCornerShape(50),
-            color = if (active) colors.bgSurfaceActive else colors.bgSurfaceTonal.copy(alpha = 0.88f),
+            shape = CircleShape,
+            color = if (active) colors.bgSurfaceActive else colors.bgFloatingPill,
+            shadowElevation = if (colors.isDark) 6.dp else 4.dp,
             border = BorderStroke(
-                width = 1.dp,
-                color = if (active) colors.accentPrimary.copy(alpha = 0.28f) else colors.borderSubtle
+                width = 0.8.dp,
+                color = if (active) colors.accentPrimary.copy(alpha = 0.32f) else colors.borderDefault
             )
         ) {
             Row(
@@ -155,8 +157,8 @@ fun CnSourcesCard(
 
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = colors.bgSurfaceTonal,
-        border = BorderStroke(1.dp, colors.borderSubtle),
+        color = colors.bgMathBlock,
+        border = BorderStroke(0.8.dp, colors.borderSubtle),
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize()

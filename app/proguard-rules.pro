@@ -14,3 +14,7 @@
 -keepclasseswithmembers class com.geminidesktop.android.domain.model.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+# Keep JLaTeXMath reflection-loaded TeX symbols and fonts
+-keep class org.scilab.forge.jlatexmath.** { *; }
+-keep class ru.noties.jlatexmath.** { *; }

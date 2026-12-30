@@ -16,7 +16,7 @@ fun geminiTypography(scale: FontSizeScale = FontSizeScale.MD): Typography {
     val chatLineSp = when (scale) {
         FontSizeScale.SM -> 22f
         FontSizeScale.MD -> 26f
-        FontSizeScale.LG -> 28f
+        FontSizeScale.LG -> 29f
     }
 
     return Typography(

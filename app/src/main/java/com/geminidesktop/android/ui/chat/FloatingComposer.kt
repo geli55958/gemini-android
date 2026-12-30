@@ -40,18 +40,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.ui.theme.GeminiTheme
 
-private val SendTonalBgLight = Color(0xFFDCEBFC)
-private val SendTonalIconLight = Color(0xFF1A73E8)
+private val SendSolidInkLight = Color(0xFF1A1A1C)
+private val SendSolidInkDark = Color(0xFFF2F2F4)
 
 /**
- * Floating elevated composer pill (1:1 with Reference Images 3 & 5):
- * - Pure #FFFFFF (Light) / #1E1F20 (Dark) elevated card with RoundedCornerShape(32.dp)
- * - Smooth IME lift via `navigationBarsPadding()` + `imePadding()`
- * - Optional top [attachmentStrip] slot inside the pill
- * - Left: `+` attach button (44dp target)
- * - Center: Expanding multi-line `BasicTextField` (1..5 lines, placeholder `问问 Gemini`)
- * - Right: 42dp circular Send / Stop button (`ArrowUp` when ready, `Stop` square when streaming)
- * - Zero voice microphone, Gemini Live waveform, or screen share buttons.
+ * Claude-style elevated floating capsule composer:
+ * - RoundedCornerShape(28.dp), neutral diffused shadow, subtle hairline border
+ * - Left: `+` attach button (40dp target)
+ * - Center: Expanding multi-line `BasicTextField` (1..5 lines)
+ * - Right: 40dp circular solid dark primary Send/Stop button
+ * - Optional [applyInsets] lets callers manage `navigationBarsPadding().imePadding()` once on an
+ *   enclosing transparent floating overlay container.
  */
 @Composable
 fun FloatingComposer(
@@ -65,20 +64,29 @@ fun FloatingComposer(
     modifier: Modifier = Modifier,
     placeholder: String = "问问 Gemini",
     sendOnEnter: Boolean = false,
+    applyInsets: Boolean = true,
     topBarContent: (@Composable () -> Unit)? = null,
     attachmentStrip: (@Composable () -> Unit)? = null
 ) {
     val colors = GeminiTheme.colors
-    val composerShape = RoundedCornerShape(32.dp)
-    val shadowTint = if (colors.isDark) Color.Black else Color(0xFF3882D6)
+    val composerShape = RoundedCornerShape(28.dp)
+    val shadowAmbient = Color.Black.copy(alpha = if (colors.isDark) 0.40f else 0.14f)
+    val shadowSpot = Color.Black.copy(alpha = if (colors.isDark) 0.45f else 0.18f)
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .imePadding()
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp)
-    ) {
+    val containerModifier = modifier
+        .fillMaxWidth()
+        .then(
+            if (applyInsets) {
+                Modifier
+                    .navigationBarsPadding()
+                    .imePadding()
+            } else {
+                Modifier
+            }
+        )
+        .padding(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 10.dp)
+
+    Column(modifier = containerModifier) {
         if (topBarContent != null) {
             Box(modifier = Modifier.padding(bottom = 8.dp)) {
                 topBarContent()
@@ -88,22 +96,22 @@ fun FloatingComposer(
             modifier = Modifier
                 .fillMaxWidth()
                 .shadow(
-                    elevation = if (colors.isDark) 4.dp else 8.dp,
+                    elevation = if (colors.isDark) 6.dp else 10.dp,
                     shape = composerShape,
-                    ambientColor = shadowTint.copy(alpha = 0.22f),
-                    spotColor = shadowTint.copy(alpha = 0.28f)
+                    ambientColor = shadowAmbient,
+                    spotColor = shadowSpot
                 ),
             shape = composerShape,
-            color = colors.bgSurface,
+            color = colors.bgFloatingPill,
             border = BorderStroke(
-                width = 1.dp,
-                color = if (colors.isDark) colors.borderSubtle else Color(0x140F172A)
+                width = 0.8.dp,
+                color = colors.borderDefault.copy(alpha = 0.7f)
             )
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 10.dp)
+                    .padding(horizontal = 8.dp, vertical = 7.dp)
             ) {
                 if (attachmentStrip != null) {
                     attachmentStrip()
@@ -113,10 +121,10 @@ fun FloatingComposer(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Bottom
                 ) {
-                    // Left '+' attach button (44dp touch target)
+                    // Left '+' attach button (40dp target)
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
                             .clickable(
                                 role = Role.Button,
@@ -129,24 +137,24 @@ fun FloatingComposer(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = "添加附件",
                             tint = colors.textPrimary,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(2.dp))
 
                     // Expanding multi-line input (1..5 lines)
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                            .padding(vertical = 9.dp, horizontal = 4.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         if (value.isEmpty()) {
                             Text(
                                 text = placeholder,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp),
-                                color = colors.textSecondary
+                                color = colors.textTertiary
                             )
                         }
                         BasicTextField(
@@ -175,21 +183,19 @@ fun FloatingComposer(
 
                     Spacer(modifier = Modifier.width(6.dp))
 
-                    // Right 42dp circular Send / Stop button
+                    // Right 40dp circular Send / Stop button (solid dark ink when active)
                     val actionBgColor = when {
-                        isStreaming -> colors.textPrimary
-                        canSend -> if (colors.isDark) colors.bgSurfaceActive else SendTonalBgLight
+                        isStreaming || canSend -> if (colors.isDark) SendSolidInkDark else SendSolidInkLight
                         else -> colors.bgSurfaceTonal
                     }
                     val actionIconColor = when {
-                        isStreaming -> colors.bgSurface
-                        canSend -> if (colors.isDark) colors.accentPrimary else SendTonalIconLight
+                        isStreaming || canSend -> if (colors.isDark) SendSolidInkLight else Color.White
                         else -> colors.textTertiary
                     }
 
                     Box(
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
                             .background(actionBgColor)
                             .clickable(
@@ -204,7 +210,7 @@ fun FloatingComposer(
                     ) {
                         Icon(
                             imageVector = if (isStreaming) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward,
-                            contentDescription = if (isStreaming) "停止生成" else "发送",
+                            contentDescription = if (isStreaming) "停止生成" else "发送消息",
                             tint = actionIconColor,
                             modifier = Modifier.size(20.dp)
                         )

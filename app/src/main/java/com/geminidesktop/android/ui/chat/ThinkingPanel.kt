@@ -6,8 +6,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,9 +24,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,8 +50,8 @@ import kotlinx.coroutines.delay
 import java.util.Locale
 
 /**
- * Collapsible `思考过程` accordion with live elapsed timer while thinking,
- * rotating chevron, muted prose container, and auto-collapse on completion.
+ * Claude-style ultra-clean inline collapsible thinking row (`🕒 已思考 2.6s  >`).
+ * No heavy outer pill or border when collapsed; expands smoothly into a soft rounded prose card.
  */
 @Composable
 fun ThinkingPanel(
@@ -64,7 +65,6 @@ fun ThinkingPanel(
     var wasThinking by remember { mutableStateOf(isThinking) }
     var liveElapsedMs by remember { mutableLongStateOf(thinkingDurationMs ?: 0L) }
 
-    // Tick elapsed timer while actively thinking
     LaunchedEffect(isThinking) {
         if (isThinking) {
             expanded = true
@@ -75,14 +75,13 @@ fun ThinkingPanel(
                 delay(100L)
             }
         } else if (wasThinking) {
-            // Auto-collapse smoothly once thinking finishes
             wasThinking = false
             expanded = false
         }
     }
 
     val chevronRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
+        targetValue = if (expanded) 90f else 0f,
         animationSpec = GeminiMotion.standardTween(GeminiMotion.DURATION_FAST_MS),
         label = "thinking_chevron_rotation"
     )
@@ -103,53 +102,40 @@ fun ThinkingPanel(
         else -> "思考过程"
     }
 
-    val shape = RoundedCornerShape(16.dp)
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.bgThinking)
-            .border(1.dp, colors.borderSubtle, shape)
-    ) {
-        // Header row
+    Column(modifier = modifier.fillMaxWidth()) {
+        // Minimal inline header row (no heavy card/border when collapsed)
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
                 .clickable { expanded = !expanded }
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 2.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    tint = if (isThinking) colors.accentPrimary else colors.textTertiary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = headerLabel,
-                    color = if (isThinking) colors.textPrimary else colors.textSecondary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-
             Icon(
-                imageVector = Icons.Rounded.ExpandMore,
+                imageVector = Icons.Outlined.Schedule,
+                contentDescription = null,
+                tint = if (isThinking) colors.accentPrimary else colors.textTertiary,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = headerLabel,
+                color = if (isThinking) colors.textPrimary else colors.textSecondary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Normal,
+                maxLines = 1
+            )
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = if (expanded) "收起思考过程" else "展开思考过程",
                 tint = colors.textTertiary,
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(18.dp)
                     .rotate(chevronRotation)
             )
         }
 
-        // Collapsible muted prose body
+        // Collapsible muted prose card
         AnimatedVisibility(
             visible = expanded && thinkingContent.isNotBlank(),
             enter = expandVertically(
@@ -159,27 +145,36 @@ fun ThinkingPanel(
                 animationSpec = GeminiMotion.standardTween(GeminiMotion.DURATION_MEDIUM_MS)
             ) + fadeOut(animationSpec = GeminiMotion.standardTween(GeminiMotion.DURATION_FAST_MS))
         ) {
-            Row(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-                    .padding(start = 14.dp, end = 14.dp, bottom = 12.dp)
+                    .padding(top = 6.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = colors.bgThinking,
+                border = BorderStroke(0.8.dp, colors.borderSubtle)
             ) {
-                Box(
+                Row(
                     modifier = Modifier
-                        .width(3.dp)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(colors.accentPrimary.copy(alpha = 0.55f))
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                SelectionContainer {
-                    Text(
-                        text = thinkingContent.trim(),
-                        color = colors.textSecondary,
-                        fontSize = 14.sp,
-                        lineHeight = 22.sp
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                        .padding(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(2.5.dp)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(colors.accentPrimary.copy(alpha = 0.45f))
                     )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    SelectionContainer {
+                        Text(
+                            text = thinkingContent.trim(),
+                            color = colors.textSecondary,
+                            fontSize = 13.5.sp,
+                            lineHeight = 21.sp
+                        )
+                    }
                 }
             }
         }

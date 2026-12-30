@@ -1,11 +1,13 @@
 package com.geminidesktop.android.ui.chat
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,8 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -50,10 +52,10 @@ fun ThinkingMode.shortLabel(): String = when (this) {
 }
 
 /**
- * Transparent edge-to-edge top app bar matching the 2026 Gemini Android design:
- * - Left: Minimalist 2-line hamburger menu icon (`=`, 48dp touch target) -> opens Push/Slide Drawer
- * - Left-center: Model & thinking tier trigger (`{modelName} {thinkingBadge} ∨`) -> opens ModelPickerSheet
- * - Right: Quick new chat compose icon (`✎`) + 40dp circular user avatar -> opens Settings
+ * Claude-inspired floating top app bar sitting over the soft gray outer backdrop:
+ * - Left: 42dp white circular menu button with asymmetric 2-line icon -> opens Push/Slide Drawer
+ * - Center: Clean single-line model + thinking tier trigger -> opens ModelPickerSheet
+ * - Right: Split twin-capsule pill (`New Chat` | `Avatar -> Settings`)
  */
 @Composable
 fun TopChatBar(
@@ -69,69 +71,78 @@ fun TopChatBar(
     showNewChatButton: Boolean = true
 ) {
     val colors = GeminiTheme.colors
+    val pillBorder = BorderStroke(0.8.dp, colors.borderSubtle)
+    val pillElevation = if (colors.isDark) 0.dp else 2.dp
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(top = 4.dp)
-            .height(66.dp)
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Minimalist 2-line '=' drawer trigger (52dp touch target)
-        Box(
+        // Left circular floating drawer trigger
+        Surface(
+            shape = CircleShape,
+            color = colors.bgFloatingPill,
+            border = pillBorder,
+            shadowElevation = pillElevation,
             modifier = Modifier
-                .size(52.dp)
+                .size(42.dp)
                 .clip(CircleShape)
                 .clickable(
                     role = Role.Button,
                     onClickLabel = "打开导航抽屉",
                     onClick = onOpenDrawer
-                ),
-            contentAlignment = Alignment.Center
+                )
         ) {
-            Canvas(modifier = Modifier.size(22.dp)) {
-                val strokeWidth = 2.1.dp.toPx()
-                val gap = 7.dp.toPx()
-                val centerY = size.height / 2f
-                val topY = centerY - gap / 2f
-                val bottomY = centerY + gap / 2f
-                drawLine(
-                    color = colors.textPrimary,
-                    start = Offset(0f, topY),
-                    end = Offset(size.width, topY),
-                    strokeWidth = strokeWidth,
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    color = colors.textPrimary,
-                    start = Offset(0f, bottomY),
-                    end = Offset(size.width, bottomY),
-                    strokeWidth = strokeWidth,
-                    cap = StrokeCap.Round
-                )
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.size(16.dp)) {
+                    val strokeWidth = 1.9.dp.toPx()
+                    val gap = 6.dp.toPx()
+                    val centerY = size.height / 2f
+                    val topY = centerY - gap / 2f
+                    val bottomY = centerY + gap / 2f
+                    drawLine(
+                        color = colors.textPrimary,
+                        start = Offset(0f, topY),
+                        end = Offset(size.width, topY),
+                        strokeWidth = strokeWidth,
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = colors.textPrimary,
+                        start = Offset(0f, bottomY),
+                        end = Offset(10.dp.toPx().coerceAtMost(size.width), bottomY),
+                        strokeWidth = strokeWidth,
+                        cap = StrokeCap.Round
+                    )
+                }
             }
         }
 
-        // Model & thinking tier trigger pill
+        // Center model & thinking tier trigger
         Row(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(20.dp))
+                .padding(horizontal = 6.dp)
+                .clip(RoundedCornerShape(16.dp))
                 .clickable(
                     role = Role.Button,
                     onClickLabel = "切换模型与思考档位",
                     onClick = onOpenModelPicker
                 )
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Start
         ) {
             Text(
                 text = modelName.ifBlank { "选择模型" },
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 20.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Medium
                 ),
                 color = colors.textPrimary,
@@ -139,51 +150,129 @@ fun TopChatBar(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
-            Spacer(modifier = Modifier.width(7.dp))
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = thinkingMode.shortLabel(),
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = 15.sp,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Normal
                 ),
                 color = colors.textTertiary,
                 maxLines = 1
             )
-            Spacer(modifier = Modifier.width(3.dp))
+            Spacer(modifier = Modifier.width(2.dp))
             Icon(
                 imageVector = Icons.Rounded.KeyboardArrowDown,
                 contentDescription = "选择模型",
                 tint = colors.textTertiary,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
 
-        // Quick new chat compose icon
+        // Right split twin-capsule pill (New Chat | Avatar -> Settings)
         if (showNewChatButton) {
-            IconButton(
-                onClick = onNewChat,
-                modifier = Modifier.size(48.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Edit,
-                    contentDescription = "新建对话",
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(24.dp)
+                val leftShape = RoundedCornerShape(
+                    topStart = 21.dp,
+                    bottomStart = 21.dp,
+                    topEnd = 6.dp,
+                    bottomEnd = 6.dp
                 )
+                val rightShape = RoundedCornerShape(
+                    topStart = 6.dp,
+                    bottomStart = 6.dp,
+                    topEnd = 21.dp,
+                    bottomEnd = 21.dp
+                )
+
+                Surface(
+                    shape = leftShape,
+                    color = colors.bgFloatingPill,
+                    border = pillBorder,
+                    shadowElevation = pillElevation,
+                    modifier = Modifier
+                        .width(44.dp)
+                        .height(42.dp)
+                        .clip(leftShape)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = "新建对话",
+                            onClick = onNewChat
+                        )
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = "新建对话",
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = rightShape,
+                    color = colors.bgFloatingPill,
+                    border = pillBorder,
+                    shadowElevation = pillElevation,
+                    modifier = Modifier
+                        .width(44.dp)
+                        .height(42.dp)
+                        .clip(rightShape)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = "打开设置",
+                            onClick = onOpenSettings
+                        )
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        UserAvatar(
+                            displayName = userDisplayName,
+                            avatarDataUrl = userAvatarDataUrl,
+                            size = 28.dp,
+                            fallbackFontSize = 13.sp,
+                            onClick = null
+                        )
+                    }
+                }
+            }
+        } else {
+            Surface(
+                shape = CircleShape,
+                color = colors.bgFloatingPill,
+                border = pillBorder,
+                shadowElevation = pillElevation,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = "打开设置",
+                        onClick = onOpenSettings
+                    )
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    UserAvatar(
+                        displayName = userDisplayName,
+                        avatarDataUrl = userAvatarDataUrl,
+                        size = 28.dp,
+                        fallbackFontSize = 13.sp,
+                        onClick = null
+                    )
+                }
             }
         }
-
-        Spacer(modifier = Modifier.width(6.dp))
-
-        // 40dp circular user avatar -> opens Settings
-        UserAvatar(
-            displayName = userDisplayName,
-            avatarDataUrl = userAvatarDataUrl,
-            size = 40.dp,
-            fallbackFontSize = 16.sp,
-            onClick = onOpenSettings,
-            onClickLabel = "打开设置",
-            modifier = Modifier.padding(end = 6.dp)
-        )
     }
 }

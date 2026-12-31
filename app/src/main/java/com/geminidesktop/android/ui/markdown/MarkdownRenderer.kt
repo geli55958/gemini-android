@@ -1,5 +1,6 @@
 package com.geminidesktop.android.ui.markdown
 
+import android.content.ClipData
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -30,14 +31,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.platform.ClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.NativeClipboard
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -86,6 +96,80 @@ import org.commonmark.node.StrongEmphasis
 import org.commonmark.node.Text as MdTextNode
 import org.commonmark.node.ThematicBreak
 import org.commonmark.parser.Parser
+import java.util.IdentityHashMap
+
+private class MathSentinelRegistry(
+    val sentinelToLatex: Map<Char, String>,
+    private val blockSentinels: IdentityHashMap<MdBlock.MathBlock, Char>,
+    private val inlineSentinels: Map<String, Char>
+) {
+    fun blockSentinelFor(block: MdBlock.MathBlock): Char? = blockSentinels[block]
+    fun inlineSentinelFor(segmentId: String): Char? = inlineSentinels[segmentId]
+
+    companion object {
+        val Empty = MathSentinelRegistry(emptyMap(), IdentityHashMap(), emptyMap())
+
+        fun build(blocks: List<MdBlock>): MathSentinelRegistry {
+            val sentinelToLatex = LinkedHashMap<Char, String>()
+            val blockSentinels = IdentityHashMap<MdBlock.MathBlock, Char>()
+            val inlineSentinels = LinkedHashMap<String, Char>()
+            var nextIndex = 0
+
+            fun registerBlock(block: MdBlock.MathBlock) {
+                val sentinel = MathSelectionClipboardMapper.sentinelForIndex(nextIndex++)
+                blockSentinels[block] = sentinel
+                sentinelToLatex[sentinel] = MathSelectionClipboardMapper.formatBlockCopyText(block.rawLatex)
+            }
+
+            fun registerInline(segment: MathSegment) {
+                if (segment.id in inlineSentinels) return
+                val sentinel = MathSelectionClipboardMapper.sentinelForIndex(nextIndex++)
+                inlineSentinels[segment.id] = sentinel
+                sentinelToLatex[sentinel] = MathSelectionClipboardMapper.formatInlineCopyText(segment.rawLatex)
+            }
+
+            fun walkInlines(inlines: List<MdInline>) {
+                for (inline in inlines) {
+                    when (inline) {
+                        is MdInline.InlineMath -> registerInline(inline.segment)
+                        is MdInline.Bold -> walkInlines(inline.children)
+                        is MdInline.Italic -> walkInlines(inline.children)
+                        is MdInline.Strikethrough -> walkInlines(inline.children)
+                        is MdInline.Link -> walkInlines(inline.children)
+                        else -> Unit
+                    }
+                }
+            }
+
+            fun walkBlocks(list: List<MdBlock>) {
+                for (b in list) {
+                    when (b) {
+                        is MdBlock.MathBlock -> registerBlock(b)
+                        is MdBlock.Heading -> walkInlines(b.inlines)
+                        is MdBlock.Paragraph -> walkInlines(b.inlines)
+                        is MdBlock.BlockQuote -> walkBlocks(b.children)
+                        is MdBlock.BulletList -> b.items.forEach { walkBlocks(it.children) }
+                        is MdBlock.OrderedList -> b.items.forEach { walkBlocks(it.children) }
+                        is MdBlock.Table -> {
+                            b.headers.forEach { walkInlines(it.inlines) }
+                            b.rows.forEach { row -> row.forEach { walkInlines(it.inlines) } }
+                        }
+                        is MdBlock.CodeBlock, MdBlock.HorizontalRule -> Unit
+                    }
+                }
+            }
+
+            walkBlocks(blocks)
+            return if (sentinelToLatex.isEmpty()) {
+                Empty
+            } else {
+                MathSentinelRegistry(sentinelToLatex, blockSentinels, inlineSentinels)
+            }
+        }
+    }
+}
+
+private val LocalMathSentinelRegistry = staticCompositionLocalOf { MathSentinelRegistry.Empty }
 
 /**
  * Pure native Compose Markdown + LaTeX renderer powered by:
@@ -105,6 +189,62 @@ fun MarkdownRenderer(
     val colors = GeminiTheme.colors
     val uriHandler = LocalUriHandler.current
     val blocks = remember(markdown) { parseMarkdownDocument(markdown) }
+    val sentinelRegistry = remember(blocks) { MathSentinelRegistry.build(blocks) }
+
+    val parentClipboard = LocalClipboard.current
+    val proxyClipboard = remember(parentClipboard, sentinelRegistry) {
+        if (sentinelRegistry.sentinelToLatex.isEmpty()) {
+            parentClipboard
+        } else {
+            object : Clipboard {
+                override val nativeClipboard: NativeClipboard
+                    get() = parentClipboard.nativeClipboard
+
+                override suspend fun getClipEntry(): ClipEntry? = parentClipboard.getClipEntry()
+
+                override suspend fun setClipEntry(clipEntry: ClipEntry?) {
+                    val rewritten = rewriteClipEntryIfNeeded(clipEntry, sentinelRegistry.sentinelToLatex)
+                    parentClipboard.setClipEntry(rewritten)
+                }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    val parentClipboardManager = LocalClipboardManager.current
+    @Suppress("DEPRECATION")
+    val proxyClipboardManager = remember(parentClipboardManager, sentinelRegistry) {
+        if (sentinelRegistry.sentinelToLatex.isEmpty()) {
+            parentClipboardManager
+        } else {
+            object : ClipboardManager {
+                override fun getText(): AnnotatedString? = parentClipboardManager.getText()
+
+                override fun setText(annotatedString: AnnotatedString) {
+                    val raw = annotatedString.text
+                    val expanded = MathSelectionClipboardMapper.expandSentinels(
+                        raw,
+                        sentinelRegistry.sentinelToLatex
+                    )
+                    if (expanded == raw) {
+                        parentClipboardManager.setText(annotatedString)
+                    } else {
+                        parentClipboardManager.setText(AnnotatedString(expanded))
+                    }
+                }
+
+                override fun getClip(): ClipEntry? = parentClipboardManager.getClip()
+
+                override fun setClip(clipEntry: ClipEntry?) {
+                    val rewritten = rewriteClipEntryIfNeeded(clipEntry, sentinelRegistry.sentinelToLatex)
+                    parentClipboardManager.setClip(rewritten)
+                }
+
+                override val nativeClipboard: NativeClipboard
+                    get() = parentClipboardManager.nativeClipboard
+            }
+        }
+    }
 
     val handleLink: (String) -> Unit = remember(onLinkClick, uriHandler) {
         { url ->
@@ -116,22 +256,46 @@ fun MarkdownRenderer(
         }
     }
 
-    SelectionContainer(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            blocks.forEach { block ->
-                MdBlockView(
-                    block = block,
-                    colors = colors,
-                    onCitationClick = onCitationClick,
-                    onLinkClick = handleLink,
-                    onCodePreviewClick = onCodePreviewClick
-                )
+    @Suppress("DEPRECATION")
+    CompositionLocalProvider(
+        LocalMathSentinelRegistry provides sentinelRegistry,
+        LocalClipboard provides proxyClipboard,
+        LocalClipboardManager provides proxyClipboardManager
+    ) {
+        SelectionContainer(modifier = modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                blocks.forEach { block ->
+                    MdBlockView(
+                        block = block,
+                        colors = colors,
+                        onCitationClick = onCitationClick,
+                        onLinkClick = handleLink,
+                        onCodePreviewClick = onCodePreviewClick
+                    )
+                }
             }
         }
     }
+}
+
+private fun rewriteClipEntryIfNeeded(
+    clipEntry: ClipEntry?,
+    sentinelToLatex: Map<Char, String>
+): ClipEntry? {
+    if (clipEntry == null || sentinelToLatex.isEmpty()) return clipEntry
+    val clipData = clipEntry.clipData
+    val rawText = if (clipData.itemCount > 0) {
+        clipData.getItemAt(0)?.text?.toString()
+    } else {
+        null
+    } ?: return clipEntry
+    val expanded = MathSelectionClipboardMapper.expandSentinels(rawText, sentinelToLatex)
+    if (expanded == rawText) return clipEntry
+    val label = clipData.description?.label ?: "text"
+    return ClipData.newPlainText(label, expanded).toClipEntry()
 }
 
 @Composable
@@ -158,11 +322,15 @@ private fun MdBlockView(
             onLinkClick = onLinkClick
         )
 
-        is MdBlock.MathBlock -> LatexBlockCard(
-            rawLatex = block.rawLatex,
-            normalizedLatex = block.normalizedLatex,
-            isIncomplete = block.isIncomplete
-        )
+        is MdBlock.MathBlock -> {
+            val sentinelRegistry = LocalMathSentinelRegistry.current
+            LatexBlockCard(
+                rawLatex = block.rawLatex,
+                normalizedLatex = block.normalizedLatex,
+                isIncomplete = block.isIncomplete,
+                copySentinel = sentinelRegistry.blockSentinelFor(block)
+            )
+        }
 
         is MdBlock.CodeBlock -> CodeBlockCard(
             code = block.code,
@@ -491,6 +659,7 @@ private fun RichInlineText(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    val sentinelRegistry = LocalMathSentinelRegistry.current
     val fontSizeSp = if (style.fontSize.isSp) style.fontSize else 16.sp
     val fontSizePx = with(density) { fontSizeSp.toPx() }
     val colorArgb = (if (style.color != androidx.compose.ui.graphics.Color.Unspecified) style.color else colors.textPrimary).toArgb()
@@ -503,7 +672,8 @@ private fun RichInlineText(
         fontSizePx,
         colorArgb,
         density.density,
-        density.fontScale
+        density.fontScale,
+        sentinelRegistry
     ) {
         val inlineMap = LinkedHashMap<String, InlineTextContent>()
         val built = buildAnnotatedString {
@@ -523,7 +693,9 @@ private fun RichInlineText(
                     )
                     if (content != null) {
                         inlineMap[seg.id] = content
-                        appendInlineContent(id = seg.id, alternateText = seg.rawLatex)
+                        val alternate = sentinelRegistry.inlineSentinelFor(seg.id)?.toString()
+                            ?: MathSelectionClipboardMapper.formatInlineCopyText(seg.rawLatex)
+                        appendInlineContent(id = seg.id, alternateText = alternate)
                     } else {
                         withStyle(
                             SpanStyle(

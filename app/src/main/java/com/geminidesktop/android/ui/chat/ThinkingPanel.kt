@@ -32,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,34 +45,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.ui.theme.GeminiMotion
 import com.geminidesktop.android.ui.theme.GeminiTheme
-import kotlinx.coroutines.delay
-import java.util.Locale
 
 /**
- * Claude-style ultra-clean inline collapsible thinking row (`🕒 已思考 2.6s  >`).
+ * Claude-style ultra-clean inline collapsible thinking row (`🕒 已思考 >`).
  * No heavy outer pill or border when collapsed; expands smoothly into a soft rounded prose card.
  */
 @Composable
 fun ThinkingPanel(
     thinkingContent: String,
     isThinking: Boolean,
-    thinkingDurationMs: Long? = null,
+    @Suppress("UNUSED_PARAMETER") thinkingDurationMs: Long? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = GeminiTheme.colors
     var expanded by rememberSaveable { mutableStateOf(isThinking) }
     var wasThinking by remember { mutableStateOf(isThinking) }
-    var liveElapsedMs by remember { mutableLongStateOf(thinkingDurationMs ?: 0L) }
 
     LaunchedEffect(isThinking) {
         if (isThinking) {
             expanded = true
             wasThinking = true
-            val startTime = System.currentTimeMillis() - liveElapsedMs
-            while (true) {
-                liveElapsedMs = (System.currentTimeMillis() - startTime).coerceAtLeast(0L)
-                delay(100L)
-            }
         } else if (wasThinking) {
             wasThinking = false
             expanded = false
@@ -86,21 +77,7 @@ fun ThinkingPanel(
         label = "thinking_chevron_rotation"
     )
 
-    val displayDurationMs = when {
-        isThinking -> liveElapsedMs
-        thinkingDurationMs != null && thinkingDurationMs > 0L -> thinkingDurationMs
-        liveElapsedMs > 0L -> liveElapsedMs
-        else -> null
-    }
-
-    val headerLabel = when {
-        isThinking -> {
-            val sec = formatSeconds(displayDurationMs ?: 0L)
-            "思考中... $sec"
-        }
-        displayDurationMs != null -> "已思考 ${formatSeconds(displayDurationMs)}"
-        else -> "思考过程"
-    }
+    val headerLabel = if (isThinking) "思考中..." else "已思考"
 
     Column(modifier = modifier.fillMaxWidth()) {
         // Minimal inline header row (no heavy card/border when collapsed)
@@ -179,9 +156,4 @@ fun ThinkingPanel(
             }
         }
     }
-}
-
-internal fun formatSeconds(durationMs: Long): String {
-    val seconds = durationMs / 1000.0
-    return String.format(Locale.US, "%.1fs", seconds)
 }

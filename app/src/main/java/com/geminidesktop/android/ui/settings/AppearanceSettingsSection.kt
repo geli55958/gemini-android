@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,17 +26,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.domain.model.AppSettings
-import com.geminidesktop.android.domain.model.FontSizeScale
+import com.geminidesktop.android.domain.model.BODY_FONT_SIZE_MAX_SP
+import com.geminidesktop.android.domain.model.BODY_FONT_SIZE_MIN_SP
 import com.geminidesktop.android.domain.model.GlowIntensity
 import com.geminidesktop.android.domain.model.ThemeMode
+import com.geminidesktop.android.domain.model.snapBodyFontSizeSp
 import com.geminidesktop.android.ui.theme.GeminiTheme
 
 @Composable
 fun AppearanceSettingsSection(
     settings: AppSettings,
     onThemeChange: (ThemeMode) -> Unit,
-    onFontSizeChange: (FontSizeScale) -> Unit,
+    onBodyFontSizeChange: (Float) -> Unit,
     onGlowIntensityChange: (GlowIntensity) -> Unit
 ) {
     val colors = GeminiTheme.colors
@@ -78,38 +83,88 @@ fun AppearanceSettingsSection(
             }
         }
 
-        // Font Size
+        // Font Size Slider (14.5 ~ 17sp, step 0.5)
+        val currentSp = settings.effectiveBodyFontSizeSp()
+        val formattedSp = if (currentSp % 1f == 0f) {
+            "${currentSp.toInt()}sp"
+        } else {
+            "${currentSp}sp"
+        }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                text = "正文字号",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                color = colors.textPrimary
-            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                OptionPillCard(
-                    title = "小",
-                    subtitle = "14sp",
-                    selected = settings.fontSize == FontSizeScale.SM,
-                    onClick = { onFontSizeChange(FontSizeScale.SM) },
-                    modifier = Modifier.weight(1f)
+                Text(
+                    text = "正文字号",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                    color = colors.textPrimary
                 )
-                OptionPillCard(
-                    title = "中",
-                    subtitle = "15.5sp",
-                    selected = settings.fontSize == FontSizeScale.MD,
-                    onClick = { onFontSizeChange(FontSizeScale.MD) },
-                    modifier = Modifier.weight(1f)
+                Text(
+                    text = formattedSp,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.accentPrimary
                 )
-                OptionPillCard(
-                    title = "大",
-                    subtitle = "17sp",
-                    selected = settings.fontSize == FontSizeScale.LG,
-                    onClick = { onFontSizeChange(FontSizeScale.LG) },
-                    modifier = Modifier.weight(1f)
-                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.bgSurfaceTonal,
+                border = BorderStroke(1.dp, colors.borderSubtle),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Slider(
+                        value = currentSp,
+                        onValueChange = { onBodyFontSizeChange(snapBodyFontSizeSp(it)) },
+                        valueRange = BODY_FONT_SIZE_MIN_SP..BODY_FONT_SIZE_MAX_SP,
+                        steps = 4,
+                        colors = SliderDefaults.colors(
+                            thumbColor = colors.accentPrimary,
+                            activeTrackColor = colors.accentPrimary,
+                            inactiveTrackColor = colors.borderDefault,
+                            activeTickColor = colors.bgSurface,
+                            inactiveTickColor = colors.textTertiary.copy(alpha = 0.4f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        listOf("14.5", "15", "15.5", "16", "16.5", "17").forEach { tick ->
+                            Text(
+                                text = tick,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textTertiary
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.bgSurface,
+                        border = BorderStroke(0.8.dp, colors.borderSubtle),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "正文字号实时预览：矩阵分解 A = LU 与公式 E = mc² 将按此字号排版。",
+                            fontSize = currentSp.sp,
+                            lineHeight = (currentSp * 1.6f).sp,
+                            color = colors.textPrimary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+                }
             }
         }
 

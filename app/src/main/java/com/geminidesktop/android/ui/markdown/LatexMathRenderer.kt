@@ -5,59 +5,83 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Typeface
 import android.util.LruCache
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.selection.DisableSelection
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.ui.theme.GeminiTheme
-import kotlinx.coroutines.delay
 import org.scilab.forge.jlatexmath.TeXFormula
 import ru.noties.jlatexmath.JLatexMathAndroid
 import ru.noties.jlatexmath.JLatexMathDrawable
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
+
+/**
+ * Maps rendered inline/block LaTeX formulas to single-character Unicode Private Use Area (PUA)
+ * sentinels (`U+E100 + index`) so Android's native `SelectionContainer` treats each formula as
+ * one atomic selectable unit without `BreakIterator` word-splitting, and expands sentinels back
+ * to `$$...$$` / `$...$` when copied to the clipboard.
+ */
+object MathSelectionClipboardMapper {
+    const val PUA_START = 0xE100
+    private const val PUA_CAPACITY = 0x1700 // U+E100..U+F7FF
+
+    fun sentinelForIndex(index: Int): Char {
+        require(index >= 0) { "Sentinel index must be non-negative: $index" }
+        return (PUA_START + (index % PUA_CAPACITY)).toChar()
+    }
+
+    fun formatBlockCopyText(rawLatex: String): String = "\$\$${rawLatex.trim()}\$\$"
+
+    fun formatInlineCopyText(rawLatex: String): String = "\$${rawLatex.trim()}\$"
+
+    fun expandSentinels(text: String, sentinelToLatex: Map<Char, String>): String {
+        if (text.isEmpty() || sentinelToLatex.isEmpty()) return text
+        var hasMatch = false
+        for (ch in text) {
+            if (ch in sentinelToLatex) {
+                hasMatch = true
+                break
+            }
+        }
+        if (!hasMatch) return text
+        val sb = StringBuilder(text.length + 32)
+        for (ch in text) {
+            val expanded = sentinelToLatex[ch]
+            if (expanded != null) {
+                sb.append(expanded)
+            } else {
+                sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+}
+
+private const val BLOCK_MATH_INLINE_ID = "block_latex_math"
 
 /**
  * Density-scaled rendered LaTeX formula bitmap stored in [LatexMathEngine]'s LRU cache.
@@ -205,29 +229,21 @@ object LatexMathEngine {
 }
 
 /**
- * Clean Claude-inspired display math card hosting a horizontally scrollable JLaTeXMath bitmap
- * with tap-to-copy raw LaTeX and graceful Unicode fallback while streaming or on parse error.
+ * Frameless, natively selectable display LaTeX block that scales wide formulas down to at most
+ * `minOf(maxWidth, 340.dp)` (two side-by-side 3x3 matrices) without breaking `SelectionContainer`
+ * handles, and uses a single PUA sentinel so copying restores full `$$...$$` LaTeX source.
  */
 @Composable
 fun LatexBlockCard(
     rawLatex: String,
     normalizedLatex: String,
     modifier: Modifier = Modifier,
-    isIncomplete: Boolean = false
+    isIncomplete: Boolean = false,
+    copySentinel: Char? = null
 ) {
     val colors = GeminiTheme.colors
     val context = LocalContext.current
     val density = LocalDensity.current
-    val clipboard = LocalClipboardManager.current
-    val haptic = LocalHapticFeedback.current
-
-    var copied by remember(rawLatex) { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(1600L)
-            copied = false
-        }
-    }
 
     val bodyFontSize = MaterialTheme.typography.bodyLarge.fontSize
     val displaySp = if (bodyFontSize.isSp) bodyFontSize * 1.12f else 18.sp
@@ -248,97 +264,85 @@ fun LatexBlockCard(
         }
     }
 
-    val cardShape = RoundedCornerShape(14.dp)
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (rendered != null) {
+            val maxMathWidthDp = minOf(maxWidth, 340.dp)
+            val maxMathWidthPx = with(density) { maxMathWidthDp.toPx() }.coerceAtLeast(1f)
+            val scale = if (rendered.widthPx > maxMathWidthPx) {
+                maxMathWidthPx / rendered.widthPx.toFloat()
+            } else {
+                1f
+            }
+            val targetWidthPx = (rendered.widthPx * scale).coerceAtLeast(1f)
+            val targetHeightPx = (rendered.heightPx * scale).coerceAtLeast(1f)
+            val widthSp = with(density) { targetWidthPx.toSp() }
+            val heightSp = with(density) { targetHeightPx.toSp() }
+            val alternate = copySentinel?.toString()
+                ?: MathSelectionClipboardMapper.formatBlockCopyText(rawLatex)
 
-    DisableSelection {
-        Surface(
-            modifier = modifier
-                .fillMaxWidth()
-                .clip(cardShape)
-                .clickable {
-                    clipboard.setText(AnnotatedString(rawLatex))
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    copied = true
-                },
-            shape = cardShape,
-            color = colors.bgMathBlock,
-            border = BorderStroke(0.8.dp, colors.borderSubtle)
-        ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                if (rendered != null) {
-                    val widthDp = with(density) { rendered.widthPx.toDp() }
-                    val heightDp = with(density) { rendered.heightPx.toDp() }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(start = 16.dp, end = 40.dp, top = 16.dp, bottom = 16.dp),
-                        contentAlignment = Alignment.Center
+            val annotated = remember(alternate) {
+                buildAnnotatedString {
+                    appendInlineContent(id = BLOCK_MATH_INLINE_ID, alternateText = alternate)
+                }
+            }
+            val inlineContent = remember(rendered, widthSp, heightSp, rawLatex) {
+                mapOf(
+                    BLOCK_MATH_INLINE_ID to InlineTextContent(
+                        placeholder = Placeholder(
+                            width = widthSp,
+                            height = heightSp,
+                            placeholderVerticalAlign = PlaceholderVerticalAlign.Center
+                        )
                     ) {
                         Image(
                             bitmap = rendered.bitmap,
                             contentDescription = rawLatex,
                             contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(width = widthDp, height = heightDp)
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
-                } else {
-                    val fallbackText = remember(rawLatex, isIncomplete) {
-                        if (isIncomplete && (rawLatex.contains("\\begin") || rawLatex.contains("{"))) {
-                            rawLatex.trim()
-                        } else {
-                            formatLatexToUnicode(rawLatex.trim())
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(start = 16.dp, end = 40.dp, top = 14.dp, bottom = 14.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Text(
-                            text = fallbackText,
-                            fontFamily = if (isIncomplete && rawLatex.contains("\\begin")) {
-                                FontFamily.Monospace
-                            } else {
-                                FontFamily.Serif
-                            },
-                            fontStyle = if (isIncomplete && rawLatex.contains("\\begin")) {
-                                FontStyle.Normal
-                            } else {
-                                FontStyle.Italic
-                            },
-                            fontSize = if (isIncomplete && rawLatex.contains("\\begin")) 13.sp else 16.sp,
-                            lineHeight = 24.sp,
-                            color = colors.textPrimary
-                        )
-                    }
-                }
+                )
+            }
 
-                // Subtle copy indicator in top-right corner
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 8.dp, end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    if (copied) {
-                        Text(
-                            text = "已复制",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = colors.statusSuccess
-                        )
-                    }
-                    Icon(
-                        imageVector = if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
-                        contentDescription = "复制 LaTeX 源码",
-                        tint = if (copied) colors.statusSuccess else colors.textTertiary.copy(alpha = 0.6f),
-                        modifier = Modifier.size(14.dp)
-                    )
+            Text(
+                text = annotated,
+                inlineContent = inlineContent,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        } else {
+            val fallbackText = remember(rawLatex, isIncomplete) {
+                if (isIncomplete && (rawLatex.contains("\\begin") || rawLatex.contains("{"))) {
+                    rawLatex.trim()
+                } else {
+                    formatLatexToUnicode(rawLatex.trim())
                 }
             }
+            Text(
+                text = fallbackText,
+                fontFamily = if (isIncomplete && rawLatex.contains("\\begin")) {
+                    FontFamily.Monospace
+                } else {
+                    FontFamily.Serif
+                },
+                fontStyle = if (isIncomplete && rawLatex.contains("\\begin")) {
+                    FontStyle.Normal
+                } else {
+                    FontStyle.Italic
+                },
+                fontSize = if (isIncomplete && rawLatex.contains("\\begin")) 13.sp else 16.sp,
+                lineHeight = 24.sp,
+                color = colors.textPrimary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+            )
         }
     }
 }
@@ -378,10 +382,7 @@ fun buildInlineLatexContent(
             bitmap = rendered.bitmap,
             contentDescription = segment.rawLatex,
             contentScale = ContentScale.Fit,
-            modifier = Modifier.size(
-                width = (rendered.widthPx / densityScale).dp,
-                height = (rendered.heightPx / densityScale).dp
-            )
+            modifier = Modifier.fillMaxSize()
         )
     }
 }

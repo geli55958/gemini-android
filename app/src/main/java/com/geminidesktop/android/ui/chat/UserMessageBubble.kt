@@ -1,8 +1,10 @@
 package com.geminidesktop.android.ui.chat
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +25,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderZip
@@ -31,11 +34,16 @@ import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +61,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,17 +73,22 @@ import com.geminidesktop.android.domain.model.Attachment
 import com.geminidesktop.android.domain.model.AttachmentKind
 import com.geminidesktop.android.domain.model.Message
 import com.geminidesktop.android.ui.theme.GeminiTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-private val UserBubbleShape = RoundedCornerShape(22.dp)
+private val UserBubbleShape = RoundedCornerShape(24.dp)
 
 /**
  * Right-aligned soft tonal user message bubble with optional attachment chips,
  * inline non-destructive edit mode, and `< 1 / N >` version switcher.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun UserMessageBubble(
     message: Message,
     onEditSubmit: ((messageId: String, newContent: String) -> Unit)? = null,
+    onCopyMessage: ((String) -> Unit)? = null,
     onSwitchVersion: ((messageId: String, versionIndex: Int) -> Unit)? = null,
     onAttachmentClick: ((Attachment) -> Unit)? = null,
     isStreaming: Boolean = false,
@@ -80,9 +97,17 @@ fun UserMessageBubble(
     val colors = GeminiTheme.colors
     val version = message.activeVersion()
     val bubbleBg = colors.bgUserBubble
+    val haptic = LocalHapticFeedback.current
+    @Suppress("DEPRECATION")
+    val clipboardManager = LocalClipboardManager.current
 
     var isEditing by remember(message.id, version.id) { mutableStateOf(false) }
     var draftText by remember(message.id, version.id) { mutableStateOf(version.content) }
+    var showMenu by remember(message.id, version.id) { mutableStateOf(false) }
+    var showSelectTextDialog by remember(message.id, version.id) { mutableStateOf(false) }
+    val formattedTimestamp = remember(version.createdAt) {
+        SimpleDateFormat("yyyy年M月d日 HH:mm", Locale.CHINA).format(Date(version.createdAt))
+    }
 
     Column(
         modifier = modifier
@@ -166,63 +191,165 @@ fun UserMessageBubble(
                 }
             }
         } else {
-            // Standard soft tonal user bubble
-            Box(
-                modifier = Modifier
-                    .widthIn(max = 316.dp)
-                    .clip(UserBubbleShape)
-                    .background(bubbleBg)
-                    .padding(horizontal = 16.dp, vertical = 11.dp)
-            ) {
-                SelectionContainer {
+            // Plump Claude-style user bubble with long-press action menu
+            Box {
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = 276.dp)
+                        .clip(UserBubbleShape)
+                        .background(bubbleBg)
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                showMenu = true
+                            }
+                        )
+                        .padding(horizontal = 18.dp, vertical = 14.dp)
+                ) {
                     Text(
                         text = version.content,
                         style = MaterialTheme.typography.bodyLarge,
                         color = colors.textPrimary
                     )
                 }
+
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = colors.bgFloatingPill,
+                    shadowElevation = 8.dp
+                ) {
+                    Text(
+                        text = formattedTimestamp,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                        color = colors.textTertiary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    )
+                    HorizontalDivider(color = colors.borderSubtle)
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "复制消息",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textPrimary
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = null,
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            showMenu = false
+                            if (onCopyMessage != null) {
+                                onCopyMessage(version.content)
+                            } else {
+                                clipboardManager.setText(AnnotatedString(version.content))
+                            }
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "选择文本",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textPrimary
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.TextFields,
+                                contentDescription = null,
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            showMenu = false
+                            showSelectTextDialog = true
+                        }
+                    )
+                    if (onEditSubmit != null && !isStreaming) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "编辑",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textPrimary
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Edit,
+                                    contentDescription = null,
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            onClick = {
+                                showMenu = false
+                                draftText = version.content
+                                isEditing = true
+                            }
+                        )
+                    }
+                }
             }
 
-            // Compact footer: version switcher + inline edit trigger
+            if (showSelectTextDialog) {
+                AlertDialog(
+                    onDismissRequest = { showSelectTextDialog = false },
+                    containerColor = colors.bgSurface,
+                    title = {
+                        Text(
+                            text = "选择文本",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
+                        )
+                    },
+                    text = {
+                        SelectionContainer {
+                            Text(
+                                text = version.content,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = colors.textPrimary
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showSelectTextDialog = false }) {
+                            Text("关闭", color = colors.accentPrimary)
+                        }
+                    }
+                )
+            }
+
+            // Compact footer: version switcher only (pencil button removed)
             val showVersionSwitcher = message.versions.size > 1 && onSwitchVersion != null
-            val showEdit = onEditSubmit != null && !isStreaming
-            if (showVersionSwitcher || showEdit) {
+            if (showVersionSwitcher) {
                 Row(
                     modifier = Modifier.padding(top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    if (showVersionSwitcher) {
-                        VersionSwitcher(
-                            currentIndex = message.activeVersionIndex,
-                            totalCount = message.versions.size,
-                            onPrevious = {
-                                val prev = (message.activeVersionIndex - 1).coerceAtLeast(0)
-                                onSwitchVersion?.invoke(message.id, prev)
-                            },
-                            onNext = {
-                                val next = (message.activeVersionIndex + 1)
-                                    .coerceAtMost(message.versions.lastIndex)
-                                onSwitchVersion?.invoke(message.id, next)
-                            }
-                        )
-                    }
-                    if (showEdit) {
-                        IconButton(
-                            onClick = {
-                                draftText = version.content
-                                isEditing = true
-                            },
-                            modifier = Modifier.size(30.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Edit,
-                                contentDescription = "编辑消息",
-                                tint = colors.textTertiary,
-                                modifier = Modifier.size(16.dp)
-                            )
+                    VersionSwitcher(
+                        currentIndex = message.activeVersionIndex,
+                        totalCount = message.versions.size,
+                        onPrevious = {
+                            val prev = (message.activeVersionIndex - 1).coerceAtLeast(0)
+                            onSwitchVersion?.invoke(message.id, prev)
+                        },
+                        onNext = {
+                            val next = (message.activeVersionIndex + 1)
+                                .coerceAtMost(message.versions.lastIndex)
+                            onSwitchVersion?.invoke(message.id, next)
                         }
-                    }
+                    )
                 }
             }
         }

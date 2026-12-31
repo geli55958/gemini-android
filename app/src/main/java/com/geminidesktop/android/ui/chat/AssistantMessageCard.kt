@@ -247,16 +247,6 @@ fun AssistantMessageCard(
                         )
                     }
                 }
-
-                // Clean subtle plain-text response latency readout
-                val latencyMs = version.responseDurationMs
-                if (latencyMs != null && latencyMs > 0L) {
-                    Text(
-                        text = formatSeconds(latencyMs),
-                        color = colors.textTertiary,
-                        fontSize = 12.sp
-                    )
-                }
             }
         }
     }

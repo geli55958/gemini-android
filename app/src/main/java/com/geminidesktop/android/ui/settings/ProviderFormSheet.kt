@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
@@ -47,6 +48,7 @@ import com.geminidesktop.android.data.api.ConnectionTestResult
 import com.geminidesktop.android.domain.model.ModelConfig
 import com.geminidesktop.android.domain.model.ProviderConfig
 import com.geminidesktop.android.domain.model.ProviderProtocol
+import com.geminidesktop.android.ui.chat.ModelRenameDialog
 import com.geminidesktop.android.ui.common.NonDraggableBottomSheet
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import com.geminidesktop.android.viewmodel.SaveProviderInput
@@ -80,6 +82,8 @@ fun ProviderFormSheet(
     var draftApiKey by remember { mutableStateOf("") }
     var models by remember { mutableStateOf(initialProvider?.models.orEmpty()) }
     var customModelId by remember { mutableStateOf("") }
+    var customModelDisplayName by remember { mutableStateOf("") }
+    var renameTargetModel by remember { mutableStateOf<ModelConfig?>(null) }
 
     NonDraggableBottomSheet(
         onDismissRequest = onDismiss,
@@ -229,7 +233,8 @@ fun ProviderFormSheet(
                                     if (existing != null) {
                                         m.copy(
                                             enabled = existing.enabled,
-                                            defaultThinkingMode = existing.defaultThinkingMode
+                                            defaultThinkingMode = existing.defaultThinkingMode,
+                                            customDisplayName = existing.customDisplayName
                                         )
                                     } else {
                                         m
@@ -269,7 +274,7 @@ fun ProviderFormSheet(
                 }
             }
 
-            // Custom model ID input
+            // Custom model ID & optional display name input
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -282,18 +287,28 @@ fun ProviderFormSheet(
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
+                OutlinedTextField(
+                    value = customModelDisplayName,
+                    onValueChange = { customModelDisplayName = it },
+                    label = { Text("显示名称（可选）") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
                 IconButton(
                     onClick = {
                         val trimmed = customModelId.trim()
+                        val customAlias = customModelDisplayName.trim().takeIf { it.isNotEmpty() }
                         if (trimmed.isNotEmpty() && models.none { it.id == trimmed }) {
                             models = models + ModelConfig(
                                 id = trimmed,
                                 displayName = trimmed,
                                 providerId = initialProvider?.id.orEmpty(),
                                 enabled = true,
-                                isCustom = true
+                                isCustom = true,
+                                customDisplayName = customAlias
                             )
                             customModelId = ""
+                            customModelDisplayName = ""
                         }
                     }
                 ) {
@@ -335,17 +350,27 @@ fun ProviderFormSheet(
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = model.displayName,
+                                        text = model.effectiveDisplayName,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = colors.textPrimary
                                     )
-                                    if (model.displayName != model.id) {
+                                    if (model.effectiveDisplayName != model.id) {
                                         Text(
                                             text = model.id,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.textTertiary
                                         )
                                     }
+                                }
+                                IconButton(
+                                    onClick = { renameTargetModel = model }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Edit,
+                                        contentDescription = "修改模型名称",
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
                                 if (model.isCustom) {
                                     IconButton(
@@ -402,6 +427,19 @@ fun ProviderFormSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+
+    renameTargetModel?.let { target ->
+        ModelRenameDialog(
+            model = target,
+            onDismiss = { renameTargetModel = null },
+            onConfirm = { newCustomName ->
+                models = models.map { m ->
+                    if (m.id == target.id) m.copy(customDisplayName = newCustomName) else m
+                }
+                renameTargetModel = null
+            }
+        )
     }
 }
 

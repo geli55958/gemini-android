@@ -6,18 +6,20 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.domain.model.FontSizeScale
+import com.geminidesktop.android.domain.model.snapBodyFontSizeSp
 
 fun geminiTypography(scale: FontSizeScale = FontSizeScale.MD): Typography {
-    val chatBodySp = when (scale) {
-        FontSizeScale.SM -> 14f
-        FontSizeScale.MD -> 16f
-        FontSizeScale.LG -> 18f
+    val mappedSp = when (scale) {
+        FontSizeScale.SM -> 14.5f
+        FontSizeScale.MD -> 15.5f
+        FontSizeScale.LG -> 17.0f
     }
-    val chatLineSp = when (scale) {
-        FontSizeScale.SM -> 22f
-        FontSizeScale.MD -> 26f
-        FontSizeScale.LG -> 29f
-    }
+    return geminiTypography(bodyFontSizeSp = mappedSp)
+}
+
+fun geminiTypography(bodyFontSizeSp: Float): Typography {
+    val chatBodySp = snapBodyFontSizeSp(bodyFontSizeSp)
+    val chatLineSp = chatBodySp * 1.6f
 
     return Typography(
         displaySmall = TextStyle(

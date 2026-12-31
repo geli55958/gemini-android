@@ -52,7 +52,7 @@ fun ScrollToBottomFab(
             color = colors.bgFloatingPill,
             border = BorderStroke(0.8.dp, colors.borderSubtle),
             shadowElevation = if (colors.isDark) 6.dp else 5.dp,
-            modifier = Modifier.size(38.dp)
+            modifier = Modifier.size(42.dp)
         ) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -62,7 +62,7 @@ fun ScrollToBottomFab(
                     imageVector = Icons.Rounded.ArrowDownward,
                     contentDescription = "回到底部",
                     tint = colors.textPrimary,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }

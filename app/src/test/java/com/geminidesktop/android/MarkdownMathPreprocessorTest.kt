@@ -1,6 +1,7 @@
 package com.geminidesktop.android
 
 import com.geminidesktop.android.ui.markdown.MarkdownMathPreprocessor
+import com.geminidesktop.android.ui.markdown.MathSelectionClipboardMapper
 import com.geminidesktop.android.ui.markdown.MdBlock
 import com.geminidesktop.android.ui.markdown.MdInline
 import com.geminidesktop.android.ui.markdown.MdTableAlignment
@@ -234,5 +235,42 @@ class MarkdownMathPreprocessorTest {
 
         val fallback = formatLatexToUnicode("""A=\begin{pmatrix}1 & 2 \\ 3 & 4\end{pmatrix}""")
         assertTrue(fallback.contains("[ 1  2 ; 3  4 ]"))
+    }
+
+    @Test
+    fun mathSelectionClipboardMapper_expandsSingleBlockMixedAndPlainText() {
+        val blockSentinel = MathSelectionClipboardMapper.sentinelForIndex(0)
+        val inlineSentinel = MathSelectionClipboardMapper.sentinelForIndex(1)
+        assertEquals('\uE100', blockSentinel)
+        assertEquals('\uE101', inlineSentinel)
+
+        val matrixRaw = """U=\begin{pmatrix}1&2&3\\0&4&5\\0&0&6\end{pmatrix}"""
+        val blockFormatted = MathSelectionClipboardMapper.formatBlockCopyText("  $matrixRaw  ")
+        val inlineFormatted = MathSelectionClipboardMapper.formatInlineCopyText("  2\\times 2  ")
+        assertEquals("${dd}$matrixRaw${dd}", blockFormatted)
+        assertEquals("${d}2\\times 2${d}", inlineFormatted)
+
+        val mapping = mapOf(
+            blockSentinel to blockFormatted,
+            inlineSentinel to inlineFormatted
+        )
+
+        // Single matrix sentinel -> exact block LaTeX
+        assertEquals(
+            "${dd}$matrixRaw${dd}",
+            MathSelectionClipboardMapper.expandSentinels(blockSentinel.toString(), mapping)
+        )
+
+        // Mixed Chinese + inline sentinel + block sentinel -> all expanded accurately
+        val mixed = "普通 $inlineSentinel 矩阵：\n$blockSentinel\n完成。"
+        assertEquals(
+            "普通 ${d}2\\times 2${d} 矩阵：\n${dd}$matrixRaw${dd}\n完成。",
+            MathSelectionClipboardMapper.expandSentinels(mixed, mapping)
+        )
+
+        // Text without sentinels -> returned unchanged
+        val plain = "没有任何公式哨兵的普通中文文本 123"
+        assertEquals(plain, MathSelectionClipboardMapper.expandSentinels(plain, mapping))
+        assertEquals(plain, MathSelectionClipboardMapper.expandSentinels(plain, emptyMap()))
     }
 }

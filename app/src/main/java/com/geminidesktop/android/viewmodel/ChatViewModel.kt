@@ -102,7 +102,7 @@ data class ChatUiState(
         get() {
             val provider = providers.firstOrNull { it.id == activeProviderId }
             val model = provider?.models?.firstOrNull { it.id == activeModelId }
-            return model?.displayName?.takeIf { it.isNotBlank() }
+            return model?.effectiveDisplayName?.takeIf { it.isNotBlank() }
                 ?: activeModelId?.takeIf { it.isNotBlank() }
                 ?: "Gemini"
         }
@@ -280,6 +280,48 @@ class ChatViewModel(
                     )
                 }
             }
+        }
+    }
+
+    fun renameModel(providerId: String, modelId: String, customDisplayName: String?) {
+        val normalized = customDisplayName?.trim()?.takeIf { it.isNotEmpty() }
+        val now = System.currentTimeMillis()
+        _uiState.update { state ->
+            state.copy(
+                providers = state.providers.map { provider ->
+                    if (provider.id != providerId) {
+                        provider
+                    } else {
+                        provider.copy(
+                            models = provider.models.map { model ->
+                                if (model.id == modelId) {
+                                    model.copy(customDisplayName = normalized)
+                                } else {
+                                    model
+                                }
+                            },
+                            updatedAt = now
+                        )
+                    }
+                }
+            )
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val existing = repository.getProvider(providerId) ?: return@launch
+            val updated = existing.copy(
+                models = existing.models.map { model ->
+                    if (model.id == modelId) {
+                        model.copy(customDisplayName = normalized)
+                    } else {
+                        model
+                    }
+                },
+                updatedAt = now
+            )
+            repository.saveProvider(updated)
+            val refreshed = repository.listProviders()
+            _uiState.update { it.copy(providers = refreshed) }
         }
     }
 

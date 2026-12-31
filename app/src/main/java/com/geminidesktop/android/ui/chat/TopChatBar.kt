@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +27,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,7 +81,7 @@ fun TopChatBar(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Left circular floating drawer trigger
@@ -88,7 +91,7 @@ fun TopChatBar(
             border = pillBorder,
             shadowElevation = pillElevation,
             modifier = Modifier
-                .size(42.dp)
+                .size(46.dp)
                 .clip(CircleShape)
                 .clickable(
                     role = Role.Button,
@@ -100,23 +103,23 @@ fun TopChatBar(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(modifier = Modifier.size(16.dp)) {
-                    val strokeWidth = 1.9.dp.toPx()
-                    val gap = 6.dp.toPx()
+                Canvas(modifier = Modifier.size(width = 18.dp, height = 14.dp)) {
+                    val strokeWidth = 1.8.dp.toPx()
+                    val gap = 8.5.dp.toPx()
                     val centerY = size.height / 2f
                     val topY = centerY - gap / 2f
                     val bottomY = centerY + gap / 2f
                     drawLine(
                         color = colors.textPrimary,
                         start = Offset(0f, topY),
-                        end = Offset(size.width, topY),
+                        end = Offset(18.dp.toPx().coerceAtMost(size.width), topY),
                         strokeWidth = strokeWidth,
                         cap = StrokeCap.Round
                     )
                     drawLine(
                         color = colors.textPrimary,
                         start = Offset(0f, bottomY),
-                        end = Offset(10.dp.toPx().coerceAtMost(size.width), bottomY),
+                        end = Offset(11.dp.toPx().coerceAtMost(size.width), bottomY),
                         strokeWidth = strokeWidth,
                         cap = StrokeCap.Round
                     )
@@ -142,8 +145,8 @@ fun TopChatBar(
             Text(
                 text = modelName.ifBlank { "选择模型" },
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium
+                    fontSize = 18.5.sp,
+                    fontWeight = FontWeight.SemiBold
                 ),
                 color = colors.textPrimary,
                 maxLines = 1,
@@ -154,7 +157,7 @@ fun TopChatBar(
             Text(
                 text = thinkingMode.shortLabel(),
                 style = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = 13.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.Normal
                 ),
                 color = colors.textTertiary,
@@ -176,16 +179,16 @@ fun TopChatBar(
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 val leftShape = RoundedCornerShape(
-                    topStart = 21.dp,
-                    bottomStart = 21.dp,
-                    topEnd = 6.dp,
-                    bottomEnd = 6.dp
+                    topStart = 23.dp,
+                    bottomStart = 23.dp,
+                    topEnd = 5.dp,
+                    bottomEnd = 5.dp
                 )
                 val rightShape = RoundedCornerShape(
-                    topStart = 6.dp,
-                    bottomStart = 6.dp,
-                    topEnd = 21.dp,
-                    bottomEnd = 21.dp
+                    topStart = 5.dp,
+                    bottomStart = 5.dp,
+                    topEnd = 23.dp,
+                    bottomEnd = 23.dp
                 )
 
                 Surface(
@@ -194,8 +197,8 @@ fun TopChatBar(
                     border = pillBorder,
                     shadowElevation = pillElevation,
                     modifier = Modifier
-                        .width(44.dp)
-                        .height(42.dp)
+                        .width(46.dp)
+                        .height(46.dp)
                         .clip(leftShape)
                         .clickable(
                             role = Role.Button,
@@ -207,11 +210,9 @@ fun TopChatBar(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = "新建对话",
+                        ClaudeNewChatIcon(
                             tint = colors.textPrimary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.5.dp)
                         )
                     }
                 }
@@ -222,8 +223,8 @@ fun TopChatBar(
                     border = pillBorder,
                     shadowElevation = pillElevation,
                     modifier = Modifier
-                        .width(44.dp)
-                        .height(42.dp)
+                        .width(46.dp)
+                        .height(46.dp)
                         .clip(rightShape)
                         .clickable(
                             role = Role.Button,
@@ -238,8 +239,8 @@ fun TopChatBar(
                         UserAvatar(
                             displayName = userDisplayName,
                             avatarDataUrl = userAvatarDataUrl,
-                            size = 28.dp,
-                            fallbackFontSize = 13.sp,
+                            size = 30.dp,
+                            fallbackFontSize = 13.5.sp,
                             onClick = null
                         )
                     }
@@ -252,7 +253,7 @@ fun TopChatBar(
                 border = pillBorder,
                 shadowElevation = pillElevation,
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(46.dp)
                     .clip(CircleShape)
                     .clickable(
                         role = Role.Button,
@@ -267,12 +268,55 @@ fun TopChatBar(
                     UserAvatar(
                         displayName = userDisplayName,
                         avatarDataUrl = userAvatarDataUrl,
-                        size = 28.dp,
-                        fallbackFontSize = 13.sp,
+                        size = 30.dp,
+                        fallbackFontSize = 13.5.sp,
                         onClick = null
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ClaudeNewChatIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val strokeWidth = 1.8.dp.toPx()
+        val stroke = Stroke(
+            width = strokeWidth,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+        val w = size.width
+        val h = size.height
+        val pad = strokeWidth / 2f
+        val left = pad + w * 0.04f
+        val top = pad + h * 0.14f
+        val right = w - pad - h * 0.14f
+        val bottom = h - pad - h * 0.04f
+        val radius = w * 0.18f
+
+        // Open rounded square (open at top-right corner for the pen)
+        val boxPath = Path().apply {
+            moveTo(w * 0.56f, top)
+            lineTo(left + radius, top)
+            quadraticTo(left, top, left, top + radius)
+            lineTo(left, bottom - radius)
+            quadraticTo(left, bottom, left + radius, bottom)
+            lineTo(right - radius, bottom)
+            quadraticTo(right, bottom, right, bottom - radius)
+            lineTo(right, h * 0.44f)
+        }
+        drawPath(path = boxPath, color = tint, style = stroke)
+
+        // Diagonal pen body entering from top-right
+        val penPath = Path().apply {
+            moveTo(w * 0.46f, h * 0.54f)
+            lineTo(w * 0.86f, h * 0.14f)
+        }
+        drawPath(path = penPath, color = tint, style = stroke)
     }
 }

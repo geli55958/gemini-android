@@ -51,7 +51,7 @@ data class GeminiColorTokens(
 val LightGeminiColors = GeminiColorTokens(
     isDark = false,
     bgCanvas = Color(0xFFFFFFFF),
-    bgBackdrop = Color(0xFFF3F3F5),
+    bgBackdrop = Color(0xFFEFEFEF),
     bgChatCard = Color(0xFFFFFFFF),
     bgFloatingPill = Color(0xFFFFFFFF),
     bgMathBlock = Color(0xFFF7F8FA),

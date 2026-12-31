@@ -67,6 +67,11 @@ object GeminiTheme {
 fun GeminiAndroidTheme(
     themeMode: ThemeMode = ThemeMode.LIGHT,
     fontSizeScale: FontSizeScale = FontSizeScale.MD,
+    bodyFontSizeSp: Float = when (fontSizeScale) {
+        FontSizeScale.SM -> 14.5f
+        FontSizeScale.MD -> 15.5f
+        FontSizeScale.LG -> 17.0f
+    },
     content: @Composable () -> Unit
 ) {
     val useDark = when (themeMode) {
@@ -93,7 +98,7 @@ fun GeminiAndroidTheme(
     CompositionLocalProvider(LocalGeminiColors provides geminiColors) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = geminiTypography(fontSizeScale),
+            typography = geminiTypography(bodyFontSizeSp = bodyFontSizeSp),
             content = content
         )
     }

@@ -194,7 +194,7 @@ fun SettingsScreen(
                 SettingsSection.APPEARANCE -> AppearanceSettingsSection(
                     settings = uiState.settings,
                     onThemeChange = viewModel::updateTheme,
-                    onFontSizeChange = viewModel::updateFontSize,
+                    onBodyFontSizeChange = viewModel::updateBodyFontSizeSp,
                     onGlowIntensityChange = viewModel::updateGlowIntensity
                 )
 

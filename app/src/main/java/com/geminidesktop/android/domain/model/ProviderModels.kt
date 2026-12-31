@@ -428,8 +428,13 @@ data class ModelConfig(
     val enabled: Boolean = true,
     val isCustom: Boolean = false,
     val capabilities: ModelCapabilities = ModelCapabilities(),
-    val defaultThinkingMode: ThinkingMode? = null
-)
+    val defaultThinkingMode: ThinkingMode? = null,
+    val customDisplayName: String? = null
+) {
+    val effectiveDisplayName: String
+        get() = customDisplayName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: displayName.trim().ifEmpty { id }
+}
 
 @Serializable
 data class ProviderConfig(

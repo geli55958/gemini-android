@@ -29,6 +29,7 @@ import com.geminidesktop.android.domain.model.ProviderConfig
 import com.geminidesktop.android.domain.model.ProviderProtocol
 import com.geminidesktop.android.domain.model.ThemeMode
 import com.geminidesktop.android.domain.model.UserProfile
+import com.geminidesktop.android.domain.model.snapBodyFontSizeSp
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -327,7 +328,22 @@ class SettingsViewModel(
     }
 
     fun updateFontSize(fontSize: FontSizeScale) {
-        updateSettings { it.copy(fontSize = fontSize) }
+        val mappedSp = when (fontSize) {
+            FontSizeScale.SM -> 14.5f
+            FontSizeScale.MD -> 15.5f
+            FontSizeScale.LG -> 17.0f
+        }
+        updateSettings { it.copy(fontSize = fontSize, bodyFontSizeSp = mappedSp) }
+    }
+
+    fun updateBodyFontSizeSp(sp: Float) {
+        val snapped = snapBodyFontSizeSp(sp)
+        val approxScale = when {
+            snapped <= 15.0f -> FontSizeScale.SM
+            snapped <= 16.0f -> FontSizeScale.MD
+            else -> FontSizeScale.LG
+        }
+        updateSettings { it.copy(fontSize = approxScale, bodyFontSizeSp = snapped) }
     }
 
     fun updateGlowIntensity(glowIntensity: GlowIntensity) {

@@ -40,6 +40,7 @@ fun ChatThread(
     activeErrorMessage: String? = null,
     activeErrorStatusCode: Int? = null,
     onEditUserMessage: ((messageId: String, newContent: String) -> Unit)? = null,
+    onCopyUserMessage: ((String) -> Unit)? = null,
     onSwitchVersion: ((messageId: String, versionIndex: Int) -> Unit)? = null,
     onAttachmentClick: ((Attachment) -> Unit)? = null,
     onCopyAssistant: ((String) -> Unit)? = null,
@@ -137,6 +138,7 @@ fun ChatThread(
                         UserMessageBubble(
                             message = message,
                             onEditSubmit = onEditUserMessage,
+                            onCopyMessage = onCopyUserMessage,
                             onSwitchVersion = onSwitchVersion,
                             onAttachmentClick = onAttachmentClick,
                             isStreaming = isStreaming

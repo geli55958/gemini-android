@@ -69,7 +69,7 @@ fun FloatingComposer(
     attachmentStrip: (@Composable () -> Unit)? = null
 ) {
     val colors = GeminiTheme.colors
-    val composerShape = RoundedCornerShape(28.dp)
+    val composerShape = RoundedCornerShape(30.dp)
     val shadowAmbient = Color.Black.copy(alpha = if (colors.isDark) 0.40f else 0.14f)
     val shadowSpot = Color.Black.copy(alpha = if (colors.isDark) 0.45f else 0.18f)
 
@@ -84,7 +84,7 @@ fun FloatingComposer(
                 Modifier
             }
         )
-        .padding(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 10.dp)
+        .padding(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 12.dp)
 
     Column(modifier = containerModifier) {
         if (topBarContent != null) {
@@ -111,7 +111,7 @@ fun FloatingComposer(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 7.dp)
+                    .padding(horizontal = 10.dp, vertical = 10.dp)
             ) {
                 if (attachmentStrip != null) {
                     attachmentStrip()

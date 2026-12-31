@@ -309,7 +309,8 @@ fun GeminiApp(
 
     GeminiAndroidTheme(
         themeMode = uiState.settings.theme,
-        fontSizeScale = uiState.settings.fontSize
+        fontSizeScale = uiState.settings.fontSize,
+        bodyFontSizeSp = uiState.settings.effectiveBodyFontSizeSp()
     ) {
         val colors = GeminiTheme.colors
 
@@ -643,6 +644,13 @@ fun GeminiApp(
                                             onEditUserMessage = { msgId, newText ->
                                                 viewModel.editAndResend(msgId, newText)
                                             },
+                                            onCopyUserMessage = { text ->
+                                                haptics.tap()
+                                                clipboard.setText(AnnotatedString(text))
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar("已复制到剪贴板")
+                                                }
+                                            },
                                             onSwitchVersion = { msgId, versionIdx ->
                                                 haptics.tap()
                                                 viewModel.switchVersion(msgId, versionIdx)
@@ -730,7 +738,7 @@ fun GeminiApp(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                                                .padding(start = 20.dp, end = 20.dp, bottom = 10.dp)
                                         ) {
                                             CnSearchChip(
                                                 mode = uiState.cnSearchMode,
@@ -835,7 +843,10 @@ fun GeminiApp(
                     showModelPicker = false
                     openSettings()
                 },
-                onDismiss = { showModelPicker = false }
+                onDismiss = { showModelPicker = false },
+                onRenameModel = { providerId, modelId, customName ->
+                    viewModel.renameModel(providerId, modelId, customName)
+                }
             )
         }
 

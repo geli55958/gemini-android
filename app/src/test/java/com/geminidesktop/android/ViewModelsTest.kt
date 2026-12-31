@@ -33,6 +33,7 @@ import com.geminidesktop.android.domain.model.ThemeMode
 import com.geminidesktop.android.domain.model.ThinkingMode
 import com.geminidesktop.android.domain.model.ThinkingPolicy
 import com.geminidesktop.android.domain.model.UserProfile
+import com.geminidesktop.android.domain.model.snapBodyFontSizeSp
 import com.geminidesktop.android.ui.drawer.DrawerChatFilter
 import com.geminidesktop.android.viewmodel.ChatViewModel
 import com.geminidesktop.android.viewmodel.NotebookViewModel
@@ -854,5 +855,103 @@ class ViewModelsTest {
 
         vm.selectModelAndThinking("prov_mix", "deepseek-v4-pro")
         assertEquals(ThinkingMode.HIGH, vm.uiState.value.thinkingMode)
+    }
+
+    @Test
+    fun customModelDisplayName_effectiveNameAndRenameModelPersistence() = runBlocking {
+        val baseModel = ModelConfig(
+            id = "gemini-4-neon",
+            providerId = "prov_custom",
+            displayName = "Gemini 4 Neon",
+            enabled = true
+        )
+        assertEquals("Gemini 4 Neon", baseModel.effectiveDisplayName)
+        assertEquals("我的主力", baseModel.copy(customDisplayName = "  我的主力  ").effectiveDisplayName)
+        assertEquals("Gemini 4 Neon", baseModel.copy(customDisplayName = "   ").effectiveDisplayName)
+        assertEquals(
+            "raw-id",
+            ModelConfig(id = "raw-id", providerId = "prov_custom", displayName = "  ").effectiveDisplayName
+        )
+
+        repository.saveProvider(
+            ProviderConfig(
+                id = "prov_custom",
+                name = "Custom Provider",
+                protocol = ProviderProtocol.GEMINI_NATIVE,
+                baseUrl = "https://generativelanguage.googleapis.com/v1beta",
+                enabled = true,
+                apiKeyRef = "ref_custom",
+                models = listOf(baseModel),
+                createdAt = 1L,
+                updatedAt = 1L
+            ),
+            rawApiKey = "AIzaSyCustomKey123456"
+        )
+
+        val vm = ChatViewModel(repository, streamManager, titleGenerator)
+        awaitCondition { vm.uiState.value.providers.size == 1 }
+        vm.selectModelAndThinking("prov_custom", "gemini-4-neon")
+        assertEquals("Gemini 4 Neon", vm.uiState.value.activeModelDisplayName)
+        assertEquals("gemini-4-neon", vm.uiState.value.activeModelId)
+
+        vm.renameModel("prov_custom", "gemini-4-neon", "小助手 Pro")
+        assertEquals("小助手 Pro", vm.uiState.value.activeModelDisplayName)
+        assertEquals("gemini-4-neon", vm.uiState.value.activeModelId)
+        withTimeout(5_000L) {
+            while (
+                repository.getProvider("prov_custom")
+                    ?.models
+                    ?.firstOrNull { it.id == "gemini-4-neon" }
+                    ?.customDisplayName != "小助手 Pro"
+            ) {
+                delay(15L)
+            }
+        }
+
+        vm.renameModel("prov_custom", "gemini-4-neon", "   ")
+        assertEquals("Gemini 4 Neon", vm.uiState.value.activeModelDisplayName)
+        assertEquals("gemini-4-neon", vm.uiState.value.activeModelId)
+        withTimeout(5_000L) {
+            while (
+                repository.getProvider("prov_custom")
+                    ?.models
+                    ?.firstOrNull { it.id == "gemini-4-neon" }
+                    ?.customDisplayName != null
+            ) {
+                delay(15L)
+            }
+        }
+    }
+
+    @Test
+    fun bodyFontSizeSlider_snappingLegacyMigrationAndPersistence() = runBlocking {
+        // Boundary and 0.5-step snapping
+        assertEquals(14.5f, snapBodyFontSizeSp(12.0f), 0.001f)
+        assertEquals(14.5f, snapBodyFontSizeSp(14.5f), 0.001f)
+        assertEquals(17.0f, snapBodyFontSizeSp(19.0f), 0.001f)
+        assertEquals(15.5f, snapBodyFontSizeSp(15.3f), 0.001f)
+        assertEquals(15.5f, snapBodyFontSizeSp(15.74f), 0.001f)
+        assertEquals(16.0f, snapBodyFontSizeSp(15.75f), 0.001f)
+        assertEquals(16.5f, snapBodyFontSizeSp(16.5f), 0.001f)
+
+        // Legacy migration when bodyFontSizeSp == null
+        assertEquals(14.5f, AppSettings(fontSize = FontSizeScale.SM, bodyFontSizeSp = null).effectiveBodyFontSizeSp(), 0.001f)
+        assertEquals(15.5f, AppSettings(fontSize = FontSizeScale.MD, bodyFontSizeSp = null).effectiveBodyFontSizeSp(), 0.001f)
+        assertEquals(17.0f, AppSettings(fontSize = FontSizeScale.LG, bodyFontSizeSp = null).effectiveBodyFontSizeSp(), 0.001f)
+        // Explicit bodyFontSizeSp takes precedence and snaps
+        assertEquals(16.0f, AppSettings(fontSize = FontSizeScale.SM, bodyFontSizeSp = 15.8f).effectiveBodyFontSizeSp(), 0.001f)
+
+        // SettingsViewModel persistence
+        val settingsVm = SettingsViewModel(repository, blobStore, backupService)
+        settingsVm.updateBodyFontSizeSp(16.5f)
+        withTimeout(5_000L) {
+            while (repository.getSettings().bodyFontSizeSp != 16.5f) {
+                delay(15L)
+            }
+        }
+        val persisted = repository.getSettings()
+        assertEquals(16.5f, persisted.bodyFontSizeSp!!, 0.001f)
+        assertEquals(FontSizeScale.LG, persisted.fontSize)
+        assertEquals(16.5f, settingsVm.uiState.value.settings.effectiveBodyFontSizeSp(), 0.001f)
     }
 }

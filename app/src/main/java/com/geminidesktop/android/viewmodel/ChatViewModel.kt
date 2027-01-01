@@ -222,6 +222,10 @@ class ChatViewModel(
         _uiState.update { it.copy(drawerOpen = open) }
     }
 
+    fun syncSettingsImmediate(settings: AppSettings) {
+        _uiState.update { it.copy(settings = settings) }
+    }
+
     fun setDrawerFilter(filter: DrawerChatFilter) {
         _uiState.update { it.copy(drawerFilter = filter) }
     }

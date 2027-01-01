@@ -30,6 +30,14 @@ enum class ThemeTone {
 }
 
 @Serializable
+enum class AppFontPreset {
+    @SerialName("google_sans") GOOGLE_SANS,
+    @SerialName("ibm_plex") IBM_PLEX,
+    @SerialName("misans") MISANS,
+    @SerialName("system") SYSTEM
+}
+
+@Serializable
 enum class FontSizeScale {
     @SerialName("sm") SM,
     @SerialName("md") MD,
@@ -66,6 +74,7 @@ data class AppSettings(
     val schemaVersion: Int = 1,
     val theme: ThemeMode = ThemeMode.LIGHT,
     val themeTone: ThemeTone = ThemeTone.WARM,
+    val fontPreset: AppFontPreset = AppFontPreset.GOOGLE_SANS,
     val fontSize: FontSizeScale = FontSizeScale.MD,
     val bodyFontSizeSp: Float? = 16.0f,
     val activeProviderId: String? = null,

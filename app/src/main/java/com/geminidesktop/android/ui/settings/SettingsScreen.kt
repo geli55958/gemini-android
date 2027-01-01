@@ -42,7 +42,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.geminidesktop.android.ui.theme.AppFontFamily
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import com.geminidesktop.android.viewmodel.SettingsViewModel
 
@@ -104,7 +103,7 @@ fun SettingsScreen(
                     Text(
                         text = "设置",
                         style = MaterialTheme.typography.titleLarge.copy(
-                            fontFamily = AppFontFamily,
+                            fontFamily = GeminiTheme.bodyFontFamily,
                             fontWeight = FontWeight.SemiBold
                         ),
                         color = colors.textPrimary,
@@ -199,6 +198,7 @@ fun SettingsScreen(
                     settings = uiState.settings,
                     onThemeChange = viewModel::updateTheme,
                     onThemeToneChange = viewModel::updateThemeTone,
+                    onFontPresetChange = viewModel::updateFontPreset,
                     onBodyFontSizeChange = viewModel::updateBodyFontSizeSp
                 )
 

@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.ui.common.ClaudePlusIcon
 import com.geminidesktop.android.ui.common.SoftShadowLayer
 import com.geminidesktop.android.ui.common.softDiffusedShadow
-import com.geminidesktop.android.ui.theme.AppFontFamily
 import com.geminidesktop.android.ui.theme.GeminiTheme
 
 private val LightComposerBorderColor = Color(0x12000000)
@@ -86,14 +85,15 @@ fun FloatingComposer(
     attachmentStrip: (@Composable () -> Unit)? = null
 ) {
     val colors = GeminiTheme.colors
+    val bodyFontFamily = GeminiTheme.bodyFontFamily
     val composerShape = remember { RoundedCornerShape(30.dp) }
     val borderColor = if (colors.isDark) colors.borderDefault else LightComposerBorderColor
     val placeholderColor = if (colors.isDark) DarkComposerPlaceholderColor else LightComposerPlaceholderColor
     val shadowLayers = if (colors.isDark) DarkComposerShadowLayers else LightComposerShadowLayers
 
-    val inputTextStyle = remember(colors.textPrimary) {
+    val inputTextStyle = remember(colors.textPrimary, bodyFontFamily) {
         TextStyle(
-            fontFamily = AppFontFamily,
+            fontFamily = bodyFontFamily,
             fontWeight = FontWeight.Normal,
             fontSize = 17.sp,
             lineHeight = 23.sp,

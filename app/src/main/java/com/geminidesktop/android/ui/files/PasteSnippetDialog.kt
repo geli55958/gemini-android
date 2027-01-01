@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.geminidesktop.android.ui.theme.CodeFontFamily
 import com.geminidesktop.android.ui.theme.GeminiTheme
 
 @Composable
@@ -168,7 +167,7 @@ fun PasteSnippetDialog(
                         .heightIn(min = 160.dp, max = 280.dp),
                     placeholder = { Text("在此粘贴或输入长文本、日志或代码片段...") },
                     textStyle = TextStyle(
-                        fontFamily = CodeFontFamily,
+                        fontFamily = GeminiTheme.codeFontFamily,
                         fontSize = 13.sp,
                         lineHeight = 20.sp,
                         color = colors.textPrimary

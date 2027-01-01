@@ -40,9 +40,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import com.geminidesktop.android.ui.theme.CodeFontFamily
 import com.geminidesktop.android.ui.theme.GeminiCodeColors
-import com.geminidesktop.android.ui.theme.GeminiCodeTextStyle
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import kotlinx.coroutines.delay
 
@@ -102,7 +100,7 @@ fun CodeBlockCard(
                 Text(
                     text = displayLang,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = CodeFontFamily
+                        fontFamily = GeminiTheme.codeFontFamily
                     ),
                     color = colors.textSecondary
                 )
@@ -177,7 +175,7 @@ fun CodeBlockCard(
                 SelectionContainer {
                     Text(
                         text = highlightedCode,
-                        style = GeminiCodeTextStyle.copy(color = colors.code.plain)
+                        style = GeminiTheme.codeTextStyle.copy(color = colors.code.plain)
                     )
                 }
             }

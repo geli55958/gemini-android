@@ -72,7 +72,6 @@ import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.domain.model.Attachment
 import com.geminidesktop.android.domain.model.AttachmentKind
 import com.geminidesktop.android.domain.model.Message
-import com.geminidesktop.android.ui.theme.AppFontFamily
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -96,10 +95,11 @@ fun UserMessageBubble(
     modifier: Modifier = Modifier
 ) {
     val colors = GeminiTheme.colors
+    val bodyFontFamily = GeminiTheme.bodyFontFamily
     val baseBodyStyle = MaterialTheme.typography.bodyLarge
-    val userBubbleTextStyle = remember(baseBodyStyle) {
+    val userBubbleTextStyle = remember(baseBodyStyle, bodyFontFamily) {
         baseBodyStyle.copy(
-            fontFamily = AppFontFamily,
+            fontFamily = bodyFontFamily,
             fontWeight = FontWeight.Normal,
             lineHeight = if (baseBodyStyle.fontSize.isSp) {
                 (baseBodyStyle.fontSize.value * 1.55f).sp

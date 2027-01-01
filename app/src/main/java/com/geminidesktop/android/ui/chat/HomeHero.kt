@@ -29,7 +29,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.ui.common.AppBrandMark
-import com.geminidesktop.android.ui.theme.AppFontFamily
 import com.geminidesktop.android.ui.theme.GeminiTheme
 
 /**
@@ -45,6 +44,7 @@ fun HomeHero(
     modifier: Modifier = Modifier
 ) {
     val colors = GeminiTheme.colors
+    val bodyFontFamily = GeminiTheme.bodyFontFamily
     val trimmedName = displayName.trim()
     val greetingText = if (trimmedName.isNotEmpty() && trimmedName != "Gemini 用户") {
         "${trimmedName}，今天有什么安排？"
@@ -70,7 +70,7 @@ fun HomeHero(
             Text(
                 text = greetingText,
                 style = MaterialTheme.typography.displaySmall.copy(
-                    fontFamily = AppFontFamily,
+                    fontFamily = bodyFontFamily,
                     fontSize = 26.sp,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = (-0.2).sp,
@@ -109,7 +109,7 @@ fun HomeHero(
                     Text(
                         text = "尚未配置 API 密钥 · 前往设置",
                         style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = AppFontFamily,
+                            fontFamily = bodyFontFamily,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
                         ),

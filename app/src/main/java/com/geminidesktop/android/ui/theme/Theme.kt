@@ -17,12 +17,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.core.view.WindowCompat
+import com.geminidesktop.android.domain.model.AppFontPreset
 import com.geminidesktop.android.domain.model.FontSizeScale
 import com.geminidesktop.android.domain.model.ThemeMode
 import com.geminidesktop.android.domain.model.ThemeTone
 
 val LocalGeminiColors = staticCompositionLocalOf { WarmLightGeminiColors }
+val LocalGeminiTypography = staticCompositionLocalOf {
+    resolveAppTypography(preset = AppFontPreset.GOOGLE_SANS, bodyFontSizeSp = 16.0f)
+}
 
 private fun materialColorSchemeFrom(tokens: GeminiColorTokens): ColorScheme {
     return if (tokens.isDark) {
@@ -71,12 +76,33 @@ object GeminiTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalGeminiColors.current
+
+    val typographyBundle: ResolvedAppTypography
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalGeminiTypography.current
+
+    val bodyFontFamily: FontFamily
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalGeminiTypography.current.bodyFontFamily
+
+    val codeFontFamily: FontFamily
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalGeminiTypography.current.codeFontFamily
+
+    val codeTextStyle: TextStyle
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalGeminiTypography.current.codeTextStyle
 }
 
 @Composable
 fun GeminiAndroidTheme(
     themeMode: ThemeMode = ThemeMode.LIGHT,
     themeTone: ThemeTone = ThemeTone.WARM,
+    fontPreset: AppFontPreset = AppFontPreset.GOOGLE_SANS,
     fontSizeScale: FontSizeScale = FontSizeScale.MD,
     bodyFontSizeSp: Float = when (fontSizeScale) {
         FontSizeScale.SM -> 14.5f
@@ -96,6 +122,9 @@ fun GeminiAndroidTheme(
     }
     val colorScheme = remember(geminiColors) {
         materialColorSchemeFrom(geminiColors)
+    }
+    val resolvedTypography = remember(fontPreset, bodyFontSizeSp) {
+        resolveAppTypography(preset = fontPreset, bodyFontSizeSp = bodyFontSizeSp)
     }
     val textSelectionColors = remember(geminiColors.accentPrimary) {
         TextSelectionColors(
@@ -118,14 +147,15 @@ fun GeminiAndroidTheme(
 
     CompositionLocalProvider(
         LocalGeminiColors provides geminiColors,
+        LocalGeminiTypography provides resolvedTypography,
         LocalTextSelectionColors provides textSelectionColors
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = geminiTypography(bodyFontSizeSp = bodyFontSizeSp)
+            typography = resolvedTypography.typography
         ) {
             ProvideTextStyle(
-                value = TextStyle(fontFamily = AppFontFamily),
+                value = TextStyle(fontFamily = resolvedTypography.bodyFontFamily),
                 content = content
             )
         }

@@ -25,13 +25,16 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.geminidesktop.android.domain.model.AppFontPreset
 import com.geminidesktop.android.domain.model.AppSettings
 import com.geminidesktop.android.domain.model.BODY_FONT_SIZE_MAX_SP
 import com.geminidesktop.android.domain.model.BODY_FONT_SIZE_MIN_SP
@@ -40,17 +43,17 @@ import com.geminidesktop.android.domain.model.ThemeTone
 import com.geminidesktop.android.domain.model.snapBodyFontSizeSp
 import com.geminidesktop.android.ui.chat.DarkComposerPlaceholderColor
 import com.geminidesktop.android.ui.chat.LightComposerPlaceholderColor
-import com.geminidesktop.android.ui.theme.AppFontFamily
-import com.geminidesktop.android.ui.theme.CodeFontFamily
 import com.geminidesktop.android.ui.theme.GeminiColorTokens
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import com.geminidesktop.android.ui.theme.geminiColorsFor
+import com.geminidesktop.android.ui.theme.resolveAppTypography
 
 @Composable
 fun AppearanceSettingsSection(
     settings: AppSettings,
     onThemeChange: (ThemeMode) -> Unit,
     onThemeToneChange: (ThemeTone) -> Unit,
+    onFontPresetChange: (AppFontPreset) -> Unit,
     onBodyFontSizeChange: (Float) -> Unit
 ) {
     val colors = GeminiTheme.colors
@@ -144,7 +147,68 @@ fun AppearanceSettingsSection(
             LiveSurfacePreviewCard(tokens = colors)
         }
 
-        // 3. Font Size Slider (14.5 ~ 17sp, step 0.5)
+        // 3. Font Style (2x2 WYSIWYG preset grid)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "字体风格",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                color = colors.textPrimary
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FontPresetCard(
+                        preset = AppFontPreset.GOOGLE_SANS,
+                        title = "Google 现代",
+                        subtitle = "Google Sans + 思源黑体",
+                        badge = "推荐",
+                        selected = settings.fontPreset == AppFontPreset.GOOGLE_SANS,
+                        onClick = { onFontPresetChange(AppFontPreset.GOOGLE_SANS) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FontPresetCard(
+                        preset = AppFontPreset.IBM_PLEX,
+                        title = "IBM 极简",
+                        subtitle = "IBM Plex Sans SC",
+                        selected = settings.fontPreset == AppFontPreset.IBM_PLEX,
+                        onClick = { onFontPresetChange(AppFontPreset.IBM_PLEX) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FontPresetCard(
+                        preset = AppFontPreset.MISANS,
+                        title = "小米 MiSans",
+                        subtitle = "MiSans 可变字体",
+                        selected = settings.fontPreset == AppFontPreset.MISANS,
+                        onClick = { onFontPresetChange(AppFontPreset.MISANS) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FontPresetCard(
+                        preset = AppFontPreset.SYSTEM,
+                        title = "跟随系统",
+                        subtitle = "手机默认字体",
+                        selected = settings.fontPreset == AppFontPreset.SYSTEM,
+                        onClick = { onFontPresetChange(AppFontPreset.SYSTEM) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Text(
+                text = "开源与商用许可：Google Sans Flex / Code、Noto Sans SC、IBM Plex Sans SC / Mono（SIL OFL 1.1 开源）；MiSans VF（小米免费商用授权）。",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textTertiary
+            )
+        }
+
+        // 4. Font Size Slider (14.5 ~ 17sp, step 0.5)
         val currentSp = settings.effectiveBodyFontSizeSp()
         val formattedSp = if (currentSp % 1f == 0f) {
             "${currentSp.toInt()}sp"
@@ -220,7 +284,7 @@ fun AppearanceSettingsSection(
                         Text(
                             text = "正文字号实时预览：矩阵分解 A = LU 与公式 E = mc² 将按此字号排版。",
                             style = MaterialTheme.typography.bodyLarge.copy(
-                                fontFamily = AppFontFamily,
+                                fontFamily = GeminiTheme.bodyFontFamily,
                                 fontSize = currentSp.sp,
                                 lineHeight = (currentSp * 1.65f).sp
                             ),
@@ -228,15 +292,131 @@ fun AppearanceSettingsSection(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                         )
                     }
+                }
+            }
+        }
+    }
+}
 
+@Composable
+private fun FontPresetCard(
+    preset: AppFontPreset,
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    badge: String? = null
+) {
+    val colors = GeminiTheme.colors
+    val previewTypography = remember(preset) { resolveAppTypography(preset = preset) }
+    val previewBodyFamily = previewTypography.bodyFontFamily
+    val previewCodeFamily = previewTypography.codeFontFamily
+
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) colors.bgSurfaceActive else colors.bgSurfaceTonal,
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) colors.accentPrimary else colors.borderSubtle
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontFamily = previewBodyFamily,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        fontSize = 14.5.sp,
+                        lineHeight = 20.sp
+                    ),
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (!badge.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(colors.accentPrimary.copy(alpha = 0.14f))
+                            .padding(horizontal = 5.dp, vertical = 1.5.dp)
+                    ) {
+                        Text(
+                            text = badge,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = previewBodyFamily,
+                                fontSize = 10.sp,
+                                lineHeight = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = colors.accentPrimary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.bgSurfaceElevated)
+                    .border(0.6.dp, colors.borderSubtle, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        text = "内置字体：MiSans VF（小米科技有限责任公司，免费商用授权），独立渲染不受系统主题字体影响。",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "Aa 现代中文 16.5",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = previewBodyFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 14.5.sp,
+                            lineHeight = 20.sp
+                        ),
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "val x = 16.5f",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = previewCodeFamily,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp
+                        ),
                         color = colors.textTertiary,
-                        modifier = Modifier.padding(top = 4.dp)
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
+
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = previewBodyFamily,
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp
+                ),
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -499,7 +679,7 @@ private fun LiveSurfacePreviewCard(tokens: GeminiColorTokens) {
                 ) {
                     Text(
                         text = "inline-code",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = CodeFontFamily),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = GeminiTheme.codeFontFamily),
                         color = tokens.textSecondary
                     )
                 }

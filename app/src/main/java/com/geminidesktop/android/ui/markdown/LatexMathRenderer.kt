@@ -38,8 +38,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.geminidesktop.android.ui.theme.AppFontFamily
-import com.geminidesktop.android.ui.theme.CodeFontFamily
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import org.scilab.forge.jlatexmath.TeXFormula
 import ru.noties.jlatexmath.JLatexMathAndroid
@@ -385,9 +383,9 @@ fun LatexBlockCard(
             Text(
                 text = fallbackText,
                 fontFamily = if (isIncomplete && rawLatex.contains("\\begin")) {
-                    CodeFontFamily
+                    GeminiTheme.codeFontFamily
                 } else {
-                    AppFontFamily
+                    GeminiTheme.bodyFontFamily
                 },
                 fontStyle = if (isIncomplete && rawLatex.contains("\\begin")) {
                     FontStyle.Normal

@@ -85,8 +85,6 @@ import androidx.core.content.FileProvider
 import com.geminidesktop.android.domain.model.Attachment
 import com.geminidesktop.android.domain.model.AttachmentExtractionStatus
 import com.geminidesktop.android.domain.model.AttachmentKind
-import com.geminidesktop.android.ui.theme.AppFontFamily
-import com.geminidesktop.android.ui.theme.CodeFontFamily
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -574,7 +572,7 @@ private fun TextDocumentViewer(
                     Text(
                         text = extractedText,
                         color = if (isCode) colors.code.plain else colors.textPrimary,
-                        fontFamily = if (isCode) CodeFontFamily else AppFontFamily,
+                        fontFamily = if (isCode) GeminiTheme.codeFontFamily else GeminiTheme.bodyFontFamily,
                         fontSize = if (isCode) 13.sp else 14.sp,
                         lineHeight = if (isCode) 20.sp else 22.sp,
                         modifier = Modifier.padding(14.dp)

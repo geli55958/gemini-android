@@ -14,6 +14,7 @@ import com.geminidesktop.android.data.storage.BackupImportMode
 import com.geminidesktop.android.data.storage.BackupService
 import com.geminidesktop.android.data.storage.BlobStore
 import com.geminidesktop.android.data.storage.LocalRepository
+import com.geminidesktop.android.domain.model.AppFontPreset
 import com.geminidesktop.android.domain.model.AppSettings
 import com.geminidesktop.android.domain.model.CnEngineId
 import com.geminidesktop.android.domain.model.CnSearchMode
@@ -329,6 +330,10 @@ class SettingsViewModel(
 
     fun updateThemeTone(tone: ThemeTone) {
         updateSettings { it.copy(themeTone = tone) }
+    }
+
+    fun updateFontPreset(preset: AppFontPreset) {
+        updateSettings { it.copy(fontPreset = preset) }
     }
 
     fun updateFontSize(fontSize: FontSizeScale) {

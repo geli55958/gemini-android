@@ -53,7 +53,6 @@ import com.geminidesktop.android.ui.common.GeminiComposeIcon
 import com.geminidesktop.android.ui.common.GeminiFunnelIcon
 import com.geminidesktop.android.ui.common.GeminiNotebookIcon
 import com.geminidesktop.android.ui.common.GeminiPinIcon
-import com.geminidesktop.android.ui.theme.AppFontFamily
 import com.geminidesktop.android.ui.theme.GeminiTheme
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -136,7 +135,7 @@ fun NavigationDrawerScreen(
                     text = "Gemini",
                     color = colors.textPrimary,
                     style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = AppFontFamily,
+                        fontFamily = GeminiTheme.bodyFontFamily,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = (-0.2).sp
@@ -171,7 +170,7 @@ fun NavigationDrawerScreen(
                         text = "笔记本",
                         color = colors.textSecondary,
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = AppFontFamily,
+                            fontFamily = GeminiTheme.bodyFontFamily,
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.Medium
                         ),
@@ -210,7 +209,7 @@ fun NavigationDrawerScreen(
                             text = "新建笔记本",
                             color = colors.textPrimary,
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontFamily = AppFontFamily,
+                                fontFamily = GeminiTheme.bodyFontFamily,
                                 fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Normal
                             ),
@@ -260,7 +259,7 @@ fun NavigationDrawerScreen(
                             text = notebook.title,
                             color = colors.textPrimary,
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontFamily = AppFontFamily,
+                                fontFamily = GeminiTheme.bodyFontFamily,
                                 fontSize = 15.5.sp,
                                 fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal
                             ),
@@ -304,7 +303,7 @@ fun NavigationDrawerScreen(
                                 colors.accentPrimary
                             },
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontFamily = AppFontFamily,
+                                fontFamily = GeminiTheme.bodyFontFamily,
                                 fontSize = 14.5.sp,
                                 fontWeight = FontWeight.Medium
                             ),
@@ -336,7 +335,7 @@ fun NavigationDrawerScreen(
                             },
                             color = colors.textTertiary,
                             style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = AppFontFamily,
+                                fontFamily = GeminiTheme.bodyFontFamily,
                                 fontSize = 14.sp
                             ),
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)
@@ -372,7 +371,7 @@ fun NavigationDrawerScreen(
                                 text = conversation.title.ifBlank { "新对话" },
                                 color = colors.textPrimary,
                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontFamily = AppFontFamily,
+                                    fontFamily = GeminiTheme.bodyFontFamily,
                                     fontSize = 15.5.sp,
                                     fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal
                                 ),
@@ -461,7 +460,7 @@ fun NavigationDrawerScreen(
                             text = "对话",
                             color = colors.accentFg,
                             style = MaterialTheme.typography.labelLarge.copy(
-                                fontFamily = AppFontFamily,
+                                fontFamily = GeminiTheme.bodyFontFamily,
                                 fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Medium
                             )

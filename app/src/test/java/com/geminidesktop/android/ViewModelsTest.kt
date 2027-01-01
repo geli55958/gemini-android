@@ -11,6 +11,7 @@ import com.geminidesktop.android.data.storage.BlobStore
 import com.geminidesktop.android.data.storage.InMemorySecretVault
 import com.geminidesktop.android.data.storage.LocalRepository
 import com.geminidesktop.android.data.storage.SearchEngine
+import com.geminidesktop.android.domain.model.AppFontPreset
 import com.geminidesktop.android.domain.model.AppSettings
 import com.geminidesktop.android.domain.model.Attachment
 import com.geminidesktop.android.domain.model.AttachmentExtractionStatus
@@ -951,6 +952,17 @@ class ViewModelsTest {
         assertEquals(16.5f, persisted.bodyFontSizeSp!!, 0.001f)
         assertEquals(FontSizeScale.LG, persisted.fontSize)
         assertEquals(16.5f, settingsVm.uiState.value.settings.effectiveBodyFontSizeSp(), 0.001f)
+
+        // Font preset persistence round-trip
+        assertEquals(AppFontPreset.GOOGLE_SANS, persisted.fontPreset)
+        settingsVm.updateFontPreset(AppFontPreset.IBM_PLEX)
+        withTimeout(5_000L) {
+            while (repository.getSettings().fontPreset != AppFontPreset.IBM_PLEX) {
+                delay(15L)
+            }
+        }
+        assertEquals(AppFontPreset.IBM_PLEX, repository.getSettings().fontPreset)
+        assertEquals(AppFontPreset.IBM_PLEX, settingsVm.uiState.value.settings.fontPreset)
     }
 
     @Test

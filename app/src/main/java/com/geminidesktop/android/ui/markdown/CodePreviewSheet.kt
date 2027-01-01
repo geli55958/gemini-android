@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.geminidesktop.android.ui.theme.CodeFontFamily
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import java.io.ByteArrayInputStream
 
@@ -102,7 +101,7 @@ fun CodePreviewSheet(
                         Text(
                             text = normalizedLang.uppercase().ifBlank { "PREVIEW" },
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = CodeFontFamily,
+                                fontFamily = GeminiTheme.codeFontFamily,
                                 fontWeight = FontWeight.SemiBold
                             ),
                             color = colors.accentPrimary,

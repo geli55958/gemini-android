@@ -8,6 +8,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.ResourceFont
 import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.R
+import com.geminidesktop.android.domain.model.AppFontPreset
 import com.geminidesktop.android.domain.model.AppSettings
 import com.geminidesktop.android.domain.model.ModelConfig
 import com.geminidesktop.android.domain.model.ThemeMode
@@ -21,13 +22,23 @@ import com.geminidesktop.android.ui.theme.AppFontFamily
 import com.geminidesktop.android.ui.theme.CodeFontFamily
 import com.geminidesktop.android.ui.theme.GeminiCodeTextStyle
 import com.geminidesktop.android.ui.theme.GeminiColorTokens
+import com.geminidesktop.android.ui.theme.GoogleSansCodeFontFamily
+import com.geminidesktop.android.ui.theme.IbmPlexBodyFontFamily
+import com.geminidesktop.android.ui.theme.IbmPlexCodeFontFamily
 import com.geminidesktop.android.ui.theme.MISANS_WGHT_BOLD
 import com.geminidesktop.android.ui.theme.MISANS_WGHT_LIGHT
 import com.geminidesktop.android.ui.theme.MISANS_WGHT_MEDIUM
 import com.geminidesktop.android.ui.theme.MISANS_WGHT_NORMAL
 import com.geminidesktop.android.ui.theme.MISANS_WGHT_SEMIBOLD
+import com.geminidesktop.android.ui.theme.MergedVariableAndroidFont
+import com.geminidesktop.android.ui.theme.MiSansFontFamily
+import com.geminidesktop.android.ui.theme.STANDARD_WGHT_BOLD
+import com.geminidesktop.android.ui.theme.STANDARD_WGHT_MEDIUM
+import com.geminidesktop.android.ui.theme.STANDARD_WGHT_NORMAL
+import com.geminidesktop.android.ui.theme.STANDARD_WGHT_SEMIBOLD
 import com.geminidesktop.android.ui.theme.geminiColorsFor
 import com.geminidesktop.android.ui.theme.geminiTypography
+import com.geminidesktop.android.ui.theme.resolveAppTypography
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -165,75 +176,149 @@ class ColorTokensContrastTest {
     }
 
     @Test
-    fun appSettingsDefaultsToWarmToneAndSupportsLegacyJson() {
+    fun appSettingsDefaultsToWarmToneAndGoogleSansAndSupportsLegacyJson() {
         val defaults = AppSettings()
         assertEquals(ThemeTone.WARM, defaults.themeTone)
+        assertEquals(AppFontPreset.GOOGLE_SANS, defaults.fontPreset)
 
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-        val encoded = json.encodeToString(defaults.copy(theme = ThemeMode.DARK, themeTone = ThemeTone.COOL))
-        val decoded = json.decodeFromString<AppSettings>(encoded)
-        assertEquals(ThemeMode.DARK, decoded.theme)
-        assertEquals(ThemeTone.COOL, decoded.themeTone)
+        for (preset in AppFontPreset.entries) {
+            val encoded = json.encodeToString(
+                defaults.copy(theme = ThemeMode.DARK, themeTone = ThemeTone.COOL, fontPreset = preset)
+            )
+            val decoded = json.decodeFromString<AppSettings>(encoded)
+            assertEquals(ThemeMode.DARK, decoded.theme)
+            assertEquals(ThemeTone.COOL, decoded.themeTone)
+            assertEquals(preset, decoded.fontPreset)
+        }
 
-        // Legacy settings payload without themeTone field falls back to WARM
+        // Legacy settings payload without themeTone / fontPreset falls back cleanly
         val legacy = json.decodeFromString<AppSettings>("""{"theme":"dark"}""")
         assertEquals(ThemeMode.DARK, legacy.theme)
         assertEquals(ThemeTone.WARM, legacy.themeTone)
+        assertEquals(AppFontPreset.GOOGLE_SANS, legacy.fontPreset)
     }
 
     @OptIn(ExperimentalTextApi::class)
     @Test
-    fun unifiedTypographyBindsAllFifteenSlotsToAppFontFamilyAndCodeToMonospace() {
-        assertTrue("AppFontFamily must be a bundled FontListFontFamily", AppFontFamily is FontListFontFamily)
-        val bundledFonts = (AppFontFamily as FontListFontFamily).fonts.filterIsInstance<ResourceFont>()
-        assertEquals(5, bundledFonts.size)
-        val expectedWeights = mapOf(
+    fun resolveAppTypographyBindsAllPresetsAndFifteenMaterialSlots() {
+        // 1. MiSans VF calibrated axes preserved
+        assertTrue("MiSansFontFamily must be a bundled FontListFontFamily", MiSansFontFamily is FontListFontFamily)
+        assertEquals(MiSansFontFamily, AppFontFamily)
+        val misansFonts = (MiSansFontFamily as FontListFontFamily).fonts.filterIsInstance<ResourceFont>()
+        assertEquals(5, misansFonts.size)
+        val expectedMiSansWeights = mapOf(
             FontWeight.Light to MISANS_WGHT_LIGHT.toFloat(),
             FontWeight.Normal to MISANS_WGHT_NORMAL.toFloat(),
             FontWeight.Medium to MISANS_WGHT_MEDIUM.toFloat(),
             FontWeight.SemiBold to MISANS_WGHT_SEMIBOLD.toFloat(),
             FontWeight.Bold to MISANS_WGHT_BOLD.toFloat()
         )
-        for (font in bundledFonts) {
+        for (font in misansFonts) {
             assertEquals(R.font.misans_vf, font.resId)
-            val expectedAxis = expectedWeights[font.weight]
-            assertTrue("Unexpected font weight ${font.weight}", expectedAxis != null)
+            val expectedAxis = expectedMiSansWeights[font.weight]
+            assertTrue("Unexpected MiSans weight ${font.weight}", expectedAxis != null)
             val wghtSetting = font.variationSettings.settings.firstOrNull { it.axisName == "wght" }
             assertTrue("Missing wght axis for ${font.weight}", wghtSetting != null)
             assertEquals(expectedAxis!!, wghtSetting!!.toVariationValue(null), 0.01f)
         }
+
+        // 2. GOOGLE_SANS API 29+ glyph-merged AndroidFont (Google Sans Flex + Noto Sans SC)
+        val googleApi29 = resolveAppTypography(
+            preset = AppFontPreset.GOOGLE_SANS,
+            bodyFontSizeSp = 16.0f,
+            sdkInt = 29
+        )
+        assertTrue(googleApi29.bodyFontFamily is FontListFontFamily)
+        val mergedFonts = (googleApi29.bodyFontFamily as FontListFontFamily).fonts
+            .filterIsInstance<MergedVariableAndroidFont>()
+        assertEquals(4, mergedFonts.size)
+        val expectedStandardWeights = mapOf(
+            FontWeight.Normal to STANDARD_WGHT_NORMAL,
+            FontWeight.Medium to STANDARD_WGHT_MEDIUM,
+            FontWeight.SemiBold to STANDARD_WGHT_SEMIBOLD,
+            FontWeight.Bold to STANDARD_WGHT_BOLD
+        )
+        for (font in mergedFonts) {
+            assertEquals(R.font.google_sans_flex_vf, font.primaryResId)
+            assertEquals(R.font.noto_sans_sc_vf, font.fallbackResId)
+            assertEquals(expectedStandardWeights[font.weight], font.wghtAxisValue)
+        }
+        assertEquals(GoogleSansCodeFontFamily, googleApi29.codeFontFamily)
+        assertEquals(GoogleSansCodeFontFamily, googleApi29.codeTextStyle.fontFamily)
+
+        // 3. GOOGLE_SANS API < 29 degrades directly to Noto Sans SC VF
+        val googleApi28 = resolveAppTypography(
+            preset = AppFontPreset.GOOGLE_SANS,
+            bodyFontSizeSp = 16.0f,
+            sdkInt = 28
+        )
+        val fallbackFonts = (googleApi28.bodyFontFamily as FontListFontFamily).fonts
+            .filterIsInstance<ResourceFont>()
+        assertEquals(4, fallbackFonts.size)
+        assertTrue(fallbackFonts.all { it.resId == R.font.noto_sans_sc_vf })
+
+        // 4. IBM_PLEX 3 static weights (400 / 500 / 600->700 / 700) + IBM Plex Mono
+        val ibm = resolveAppTypography(preset = AppFontPreset.IBM_PLEX, bodyFontSizeSp = 16.0f)
+        assertEquals(IbmPlexBodyFontFamily, ibm.bodyFontFamily)
+        assertEquals(IbmPlexCodeFontFamily, ibm.codeFontFamily)
+        val ibmBodyFonts = (ibm.bodyFontFamily as FontListFontFamily).fonts.filterIsInstance<ResourceFont>()
+        assertEquals(4, ibmBodyFonts.size)
+        assertEquals(R.font.ibm_plex_sans_sc_regular, ibmBodyFonts.first { it.weight == FontWeight.Normal }.resId)
+        assertEquals(R.font.ibm_plex_sans_sc_medium, ibmBodyFonts.first { it.weight == FontWeight.Medium }.resId)
+        assertEquals(R.font.ibm_plex_sans_sc_bold, ibmBodyFonts.first { it.weight == FontWeight.SemiBold }.resId)
+        assertEquals(R.font.ibm_plex_sans_sc_bold, ibmBodyFonts.first { it.weight == FontWeight.Bold }.resId)
+        val ibmCodeFonts = (ibm.codeFontFamily as FontListFontFamily).fonts.filterIsInstance<ResourceFont>()
+        assertEquals(R.font.ibm_plex_mono_regular, ibmCodeFonts.first { it.weight == FontWeight.Normal }.resId)
+        assertEquals(R.font.ibm_plex_mono_medium, ibmCodeFonts.first { it.weight == FontWeight.Medium }.resId)
+
+        // 5. MISANS preset
+        val misans = resolveAppTypography(preset = AppFontPreset.MISANS, bodyFontSizeSp = 16.0f)
+        assertEquals(MiSansFontFamily, misans.bodyFontFamily)
+        assertEquals(GoogleSansCodeFontFamily, misans.codeFontFamily)
+
+        // 6. SYSTEM preset
+        val system = resolveAppTypography(preset = AppFontPreset.SYSTEM, bodyFontSizeSp = 16.0f)
+        assertEquals(FontFamily.Default, system.bodyFontFamily)
+        assertEquals(FontFamily.Monospace, system.codeFontFamily)
+
+        // Legacy constants intact
         assertEquals(FontFamily.Monospace, CodeFontFamily)
         assertEquals(CodeFontFamily, GeminiCodeTextStyle.fontFamily)
 
-        val typography = geminiTypography(bodyFontSizeSp = 16.0f)
-        val allFifteenStyles = listOf(
-            "displayLarge" to typography.displayLarge,
-            "displayMedium" to typography.displayMedium,
-            "displaySmall" to typography.displaySmall,
-            "headlineLarge" to typography.headlineLarge,
-            "headlineMedium" to typography.headlineMedium,
-            "headlineSmall" to typography.headlineSmall,
-            "titleLarge" to typography.titleLarge,
-            "titleMedium" to typography.titleMedium,
-            "titleSmall" to typography.titleSmall,
-            "bodyLarge" to typography.bodyLarge,
-            "bodyMedium" to typography.bodyMedium,
-            "bodySmall" to typography.bodySmall,
-            "labelLarge" to typography.labelLarge,
-            "labelMedium" to typography.labelMedium,
-            "labelSmall" to typography.labelSmall
-        )
-        for ((name, style) in allFifteenStyles) {
-            assertEquals("$name must use AppFontFamily", AppFontFamily, style.fontFamily)
+        // 7. Every preset binds all 15 Material3 typography slots to its own bodyFontFamily
+        for (preset in AppFontPreset.entries) {
+            val resolved = resolveAppTypography(preset = preset, bodyFontSizeSp = 16.0f, sdkInt = 29)
+            val typography = resolved.typography
+            val allFifteenStyles = listOf(
+                "displayLarge" to typography.displayLarge,
+                "displayMedium" to typography.displayMedium,
+                "displaySmall" to typography.displaySmall,
+                "headlineLarge" to typography.headlineLarge,
+                "headlineMedium" to typography.headlineMedium,
+                "headlineSmall" to typography.headlineSmall,
+                "titleLarge" to typography.titleLarge,
+                "titleMedium" to typography.titleMedium,
+                "titleSmall" to typography.titleSmall,
+                "bodyLarge" to typography.bodyLarge,
+                "bodyMedium" to typography.bodyMedium,
+                "bodySmall" to typography.bodySmall,
+                "labelLarge" to typography.labelLarge,
+                "labelMedium" to typography.labelMedium,
+                "labelSmall" to typography.labelSmall
+            )
+            for ((name, style) in allFifteenStyles) {
+                assertEquals("${preset.name}.$name must use resolved bodyFontFamily", resolved.bodyFontFamily, style.fontFamily)
+            }
+            assertEquals(resolved.codeFontFamily, resolved.codeTextStyle.fontFamily)
+            assertEquals(26.sp, typography.displaySmall.fontSize)
+            assertEquals(FontWeight.Medium, typography.displaySmall.fontWeight)
+            assertEquals((-0.2).sp, typography.displaySmall.letterSpacing)
+            assertEquals(16.sp, typography.bodyLarge.fontSize)
+            assertEquals(16.0f * 1.65f, typography.bodyLarge.lineHeight.value, 0.01f)
+            assertEquals(13.5.sp, typography.bodySmall.fontSize)
+            assertEquals(19.sp, typography.bodySmall.lineHeight)
         }
-
-        assertEquals(26.sp, typography.displaySmall.fontSize)
-        assertEquals(FontWeight.Medium, typography.displaySmall.fontWeight)
-        assertEquals((-0.2).sp, typography.displaySmall.letterSpacing)
-        assertEquals(16.sp, typography.bodyLarge.fontSize)
-        assertEquals(16.0f * 1.65f, typography.bodyLarge.lineHeight.value, 0.01f)
-        assertEquals(13.5.sp, typography.bodySmall.fontSize)
-        assertEquals(19.sp, typography.bodySmall.lineHeight)
         assertEquals(16.0f, AppSettings().effectiveBodyFontSizeSp(), 0.001f)
     }
 

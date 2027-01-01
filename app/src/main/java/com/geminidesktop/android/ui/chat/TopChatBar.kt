@@ -44,7 +44,6 @@ import com.geminidesktop.android.domain.model.normalizeModelDisplayName
 import com.geminidesktop.android.ui.common.SoftShadowLayer
 import com.geminidesktop.android.ui.common.UserAvatar
 import com.geminidesktop.android.ui.common.softDiffusedShadow
-import com.geminidesktop.android.ui.theme.AppFontFamily
 import com.geminidesktop.android.ui.theme.GeminiTheme
 
 internal val LightThinkingBadgeTextColor = Color(0xFF4E4E4B)
@@ -91,6 +90,7 @@ fun TopChatBar(
     showNewChatButton: Boolean = true
 ) {
     val colors = GeminiTheme.colors
+    val bodyFontFamily = GeminiTheme.bodyFontFamily
     val buttonShadowLayers = if (colors.isDark) DarkTopBarShadowLayers else LightTopBarShadowLayers
     val normalizedModelName = remember(modelName) {
         normalizeModelDisplayName(modelName).ifBlank { "选择模型" }
@@ -171,7 +171,7 @@ fun TopChatBar(
             Text(
                 text = normalizedModelName,
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontFamily = AppFontFamily,
+                    fontFamily = bodyFontFamily,
                     fontSize = 18.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     lineHeight = 23.sp,
@@ -196,7 +196,7 @@ fun TopChatBar(
                 Text(
                     text = thinkingMode.shortLabel(),
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = AppFontFamily,
+                        fontFamily = bodyFontFamily,
                         fontSize = 12.5.sp,
                         lineHeight = 16.sp,
                         fontWeight = FontWeight.Medium,

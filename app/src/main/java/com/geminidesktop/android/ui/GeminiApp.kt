@@ -206,6 +206,9 @@ fun GeminiApp(
 
     fun closeOverlay() {
         val wasSettings = activeOverlay == AppOverlay.SETTINGS
+        if (wasSettings) {
+            viewModel.syncSettingsImmediate(settingsUiState.settings)
+        }
         activeOverlay = AppOverlay.NONE
         if (wasSettings) {
             viewModel.refreshWorkspace()
@@ -316,6 +319,7 @@ fun GeminiApp(
     GeminiAndroidTheme(
         themeMode = effectiveSettings.theme,
         themeTone = effectiveSettings.themeTone,
+        fontPreset = effectiveSettings.fontPreset,
         fontSizeScale = effectiveSettings.fontSize,
         bodyFontSizeSp = effectiveSettings.effectiveBodyFontSizeSp()
     ) {

@@ -54,6 +54,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -62,8 +63,6 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.geminidesktop.android.ui.theme.AppFontFamily
-import com.geminidesktop.android.ui.theme.CodeFontFamily
 import com.geminidesktop.android.ui.theme.GeminiColorTokens
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import org.commonmark.ext.gfm.strikethrough.Strikethrough
@@ -386,33 +385,34 @@ private fun HeadingBlockView(
     onLinkClick: (String) -> Unit
 ) {
     val baseBody = MaterialTheme.typography.bodyLarge
+    val bodyFontFamily = GeminiTheme.bodyFontFamily
     val style = when (block.level) {
         1 -> baseBody.copy(
-            fontFamily = AppFontFamily,
+            fontFamily = bodyFontFamily,
             fontSize = 21.sp,
             lineHeight = 29.sp,
             fontWeight = FontWeight.Bold
         )
         2 -> baseBody.copy(
-            fontFamily = AppFontFamily,
+            fontFamily = bodyFontFamily,
             fontSize = 18.5.sp,
             lineHeight = 26.sp,
             fontWeight = FontWeight.Bold
         )
         3 -> baseBody.copy(
-            fontFamily = AppFontFamily,
+            fontFamily = bodyFontFamily,
             fontSize = 17.sp,
             lineHeight = 24.5.sp,
             fontWeight = FontWeight.SemiBold
         )
         4 -> baseBody.copy(
-            fontFamily = AppFontFamily,
+            fontFamily = bodyFontFamily,
             fontSize = 16.sp,
             lineHeight = 23.sp,
             fontWeight = FontWeight.SemiBold
         )
         else -> baseBody.copy(
-            fontFamily = AppFontFamily,
+            fontFamily = bodyFontFamily,
             fontSize = 15.5.sp,
             lineHeight = 22.sp,
             fontWeight = FontWeight.SemiBold
@@ -686,6 +686,8 @@ private fun RichInlineText(
     val context = LocalContext.current
     val density = LocalDensity.current
     val sentinelRegistry = LocalMathSentinelRegistry.current
+    val bodyFontFamily = GeminiTheme.bodyFontFamily
+    val codeFontFamily = GeminiTheme.codeFontFamily
     val fontSizeSp = if (style.fontSize.isSp) style.fontSize else 16.sp
     val fontSizePx = with(density) { fontSizeSp.toPx() }
     val colorArgb = (if (style.color != androidx.compose.ui.graphics.Color.Unspecified) style.color else colors.textPrimary).toArgb()
@@ -693,6 +695,8 @@ private fun RichInlineText(
     val (annotated, inlineContent) = remember(
         inlines,
         colors,
+        bodyFontFamily,
+        codeFontFamily,
         onCitationClick,
         onLinkClick,
         fontSizePx,
@@ -706,6 +710,7 @@ private fun RichInlineText(
             appendInlines(
                 inlines = inlines,
                 colors = colors,
+                codeFontFamily = codeFontFamily,
                 onCitationClick = onCitationClick,
                 onLinkClick = onLinkClick,
                 renderInlineMath = { seg ->
@@ -725,7 +730,7 @@ private fun RichInlineText(
                     } else {
                         withStyle(
                             SpanStyle(
-                                fontFamily = AppFontFamily,
+                                fontFamily = bodyFontFamily,
                                 fontStyle = FontStyle.Italic,
                                 color = colors.textPrimary
                             )
@@ -758,12 +763,13 @@ private fun RichInlineText(
 private fun AnnotatedString.Builder.appendInlines(
     inlines: List<MdInline>,
     colors: GeminiColorTokens,
+    codeFontFamily: FontFamily,
     onCitationClick: ((Int) -> Unit)?,
     onLinkClick: (String) -> Unit,
     renderInlineMath: AnnotatedString.Builder.(MathSegment) -> Unit
 ) {
     val inlineCodeStyle = SpanStyle(
-        fontFamily = CodeFontFamily,
+        fontFamily = codeFontFamily,
         background = colors.bgInlineCode,
         color = colors.textPrimary,
         fontSize = 13.5.sp
@@ -783,13 +789,13 @@ private fun AnnotatedString.Builder.appendInlines(
         when (node) {
             is MdInline.Text -> append(node.value)
             is MdInline.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                appendInlines(node.children, colors, onCitationClick, onLinkClick, renderInlineMath)
+                appendInlines(node.children, colors, codeFontFamily, onCitationClick, onLinkClick, renderInlineMath)
             }
             is MdInline.Italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
-                appendInlines(node.children, colors, onCitationClick, onLinkClick, renderInlineMath)
+                appendInlines(node.children, colors, codeFontFamily, onCitationClick, onLinkClick, renderInlineMath)
             }
             is MdInline.Strikethrough -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) {
-                appendInlines(node.children, colors, onCitationClick, onLinkClick, renderInlineMath)
+                appendInlines(node.children, colors, codeFontFamily, onCitationClick, onLinkClick, renderInlineMath)
             }
             is MdInline.Code -> withStyle(inlineCodeStyle) {
                 append("\u00A0")
@@ -804,7 +810,7 @@ private fun AnnotatedString.Builder.appendInlines(
                         linkInteractionListener = { onLinkClick(node.url) }
                     )
                 ) {
-                    appendInlines(node.children, colors, onCitationClick, onLinkClick, renderInlineMath)
+                    appendInlines(node.children, colors, codeFontFamily, onCitationClick, onLinkClick, renderInlineMath)
                 }
             }
             is MdInline.Citation -> {

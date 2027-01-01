@@ -54,7 +54,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -63,6 +62,8 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.geminidesktop.android.ui.theme.AppFontFamily
+import com.geminidesktop.android.ui.theme.CodeFontFamily
 import com.geminidesktop.android.ui.theme.GeminiColorTokens
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import org.commonmark.ext.gfm.strikethrough.Strikethrough
@@ -386,11 +387,36 @@ private fun HeadingBlockView(
 ) {
     val baseBody = MaterialTheme.typography.bodyLarge
     val style = when (block.level) {
-        1 -> baseBody.copy(fontSize = 21.sp, lineHeight = 29.sp, fontWeight = FontWeight.SemiBold)
-        2 -> baseBody.copy(fontSize = 18.5.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)
-        3 -> baseBody.copy(fontSize = 16.5.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
-        4 -> baseBody.copy(fontSize = 15.5.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold)
-        else -> baseBody.copy(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
+        1 -> baseBody.copy(
+            fontFamily = AppFontFamily,
+            fontSize = 21.sp,
+            lineHeight = 29.sp,
+            fontWeight = FontWeight.Bold
+        )
+        2 -> baseBody.copy(
+            fontFamily = AppFontFamily,
+            fontSize = 18.5.sp,
+            lineHeight = 26.sp,
+            fontWeight = FontWeight.Bold
+        )
+        3 -> baseBody.copy(
+            fontFamily = AppFontFamily,
+            fontSize = 17.sp,
+            lineHeight = 24.5.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        4 -> baseBody.copy(
+            fontFamily = AppFontFamily,
+            fontSize = 16.sp,
+            lineHeight = 23.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        else -> baseBody.copy(
+            fontFamily = AppFontFamily,
+            fontSize = 15.5.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.SemiBold
+        )
     }.copy(color = colors.textPrimary)
 
     RichInlineText(
@@ -699,7 +725,7 @@ private fun RichInlineText(
                     } else {
                         withStyle(
                             SpanStyle(
-                                fontFamily = FontFamily.Serif,
+                                fontFamily = AppFontFamily,
                                 fontStyle = FontStyle.Italic,
                                 color = colors.textPrimary
                             )
@@ -713,10 +739,18 @@ private fun RichInlineText(
         built to inlineMap
     }
 
+    val effectiveStyle = remember(style, inlineContent.isNotEmpty()) {
+        if (inlineContent.isNotEmpty()) {
+            resolveInlineMathTextStyle(style)
+        } else {
+            style
+        }
+    }
+
     Text(
         text = annotated,
         inlineContent = inlineContent,
-        style = style,
+        style = effectiveStyle,
         modifier = modifier
     )
 }
@@ -729,7 +763,7 @@ private fun AnnotatedString.Builder.appendInlines(
     renderInlineMath: AnnotatedString.Builder.(MathSegment) -> Unit
 ) {
     val inlineCodeStyle = SpanStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = CodeFontFamily,
         background = colors.bgInlineCode,
         color = colors.textPrimary,
         fontSize = 13.5.sp
@@ -748,7 +782,7 @@ private fun AnnotatedString.Builder.appendInlines(
     for (node in inlines) {
         when (node) {
             is MdInline.Text -> append(node.value)
-            is MdInline.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
+            is MdInline.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
                 appendInlines(node.children, colors, onCitationClick, onLinkClick, renderInlineMath)
             }
             is MdInline.Italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {

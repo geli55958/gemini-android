@@ -70,13 +70,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,6 +85,8 @@ import androidx.core.content.FileProvider
 import com.geminidesktop.android.domain.model.Attachment
 import com.geminidesktop.android.domain.model.AttachmentExtractionStatus
 import com.geminidesktop.android.domain.model.AttachmentKind
+import com.geminidesktop.android.ui.theme.AppFontFamily
+import com.geminidesktop.android.ui.theme.CodeFontFamily
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -273,7 +275,7 @@ private fun ImageLightboxViewer(blobFile: File?) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (colors.isDark) Color(0xFF0E0F10) else Color(0xFFF5F7FA)),
+            .background(colors.bgCode),
         contentAlignment = Alignment.Center
     ) {
         if (bitmap != null) {
@@ -431,6 +433,7 @@ private fun PdfPageCard(
     totalPages: Int
 ) {
     val colors = GeminiTheme.colors
+    val paperArgb = colors.documentPaperBg.toArgb()
     val pageBitmap by produceState<Bitmap?>(initialValue = null, key1 = renderer, key2 = pageIndex) {
         value = withContext(Dispatchers.IO) {
             synchronized(renderer) {
@@ -440,7 +443,7 @@ private fun PdfPageCard(
                         val scale = targetWidth.toFloat() / page.width.coerceAtLeast(1)
                         val targetHeight = (page.height * scale).toInt().coerceAtLeast(1)
                         val bmp = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
-                        bmp.eraseColor(AndroidColor.WHITE)
+                        bmp.eraseColor(paperArgb)
                         page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                         bmp
                     }
@@ -455,7 +458,7 @@ private fun PdfPageCard(
     ) {
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = Color.White,
+            color = colors.documentPaperBg,
             shadowElevation = 2.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -571,7 +574,7 @@ private fun TextDocumentViewer(
                     Text(
                         text = extractedText,
                         color = if (isCode) colors.code.plain else colors.textPrimary,
-                        fontFamily = if (isCode) FontFamily.Monospace else FontFamily.SansSerif,
+                        fontFamily = if (isCode) CodeFontFamily else AppFontFamily,
                         fontSize = if (isCode) 13.sp else 14.sp,
                         lineHeight = if (isCode) 20.sp else 22.sp,
                         modifier = Modifier.padding(14.dp)
@@ -702,7 +705,7 @@ private fun MediaPreviewViewer(
                     Icon(
                         imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (isPlaying) "暂停" else "播放",
-                        tint = if (colors.isDark) Color(0xFF062E6F) else Color.White,
+                        tint = colors.accentFg,
                         modifier = Modifier.size(30.dp)
                     )
                 }

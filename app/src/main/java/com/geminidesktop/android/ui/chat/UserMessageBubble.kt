@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.domain.model.Attachment
 import com.geminidesktop.android.domain.model.AttachmentKind
 import com.geminidesktop.android.domain.model.Message
+import com.geminidesktop.android.ui.theme.AppFontFamily
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -95,6 +96,18 @@ fun UserMessageBubble(
     modifier: Modifier = Modifier
 ) {
     val colors = GeminiTheme.colors
+    val baseBodyStyle = MaterialTheme.typography.bodyLarge
+    val userBubbleTextStyle = remember(baseBodyStyle) {
+        baseBodyStyle.copy(
+            fontFamily = AppFontFamily,
+            fontWeight = FontWeight.Normal,
+            lineHeight = if (baseBodyStyle.fontSize.isSp) {
+                (baseBodyStyle.fontSize.value * 1.55f).sp
+            } else {
+                baseBodyStyle.lineHeight
+            }
+        )
+    }
     val version = message.activeVersion()
     val bubbleBg = colors.bgUserBubble
     val haptic = LocalHapticFeedback.current
@@ -146,7 +159,7 @@ fun UserMessageBubble(
                     value = draftText,
                     onValueChange = { draftText = it },
                     modifier = Modifier.fillMaxWidth(),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.textPrimary),
+                    textStyle = userBubbleTextStyle.copy(color = colors.textPrimary),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Color.Transparent,
                         unfocusedBorderColor = Color.Transparent,
@@ -181,7 +194,7 @@ fun UserMessageBubble(
                         shape = RoundedCornerShape(20.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.accentPrimary,
-                            contentColor = if (colors.isDark) colors.bgCanvas else Color.White
+                            contentColor = colors.accentFg
                         ),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                         modifier = Modifier.height(36.dp)
@@ -209,7 +222,7 @@ fun UserMessageBubble(
                 ) {
                     Text(
                         text = version.content,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = userBubbleTextStyle,
                         color = colors.textPrimary
                     )
                 }
@@ -316,7 +329,7 @@ fun UserMessageBubble(
                         SelectionContainer {
                             Text(
                                 text = version.content,
-                                style = MaterialTheme.typography.bodyLarge,
+                                style = userBubbleTextStyle,
                                 color = colors.textPrimary
                             )
                         }

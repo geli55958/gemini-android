@@ -23,8 +23,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -59,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.domain.model.NotebookNote
 import com.geminidesktop.android.domain.model.NotebookNoteOrigin
+import com.geminidesktop.android.ui.common.AppBrandMark
+import com.geminidesktop.android.ui.common.ClaudePlusIcon
 import com.geminidesktop.android.ui.markdown.MarkdownRenderer
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import kotlinx.coroutines.delay
@@ -130,14 +130,14 @@ fun NotesTab(
                         contentColor = colors.accentPrimary
                     )
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                    ClaudePlusIcon(
+                        tint = colors.accentPrimary,
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 1.5.dp
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "+ 新建笔记",
+                        text = "新建笔记",
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
@@ -590,12 +590,19 @@ private fun NoteOriginBadge(origin: NotebookNoteOrigin) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Icon(
-                imageVector = if (isAi) Icons.Rounded.AutoAwesome else Icons.Rounded.Edit,
-                contentDescription = null,
-                tint = if (isAi) colors.accentPrimary else colors.textSecondary,
-                modifier = Modifier.size(11.dp)
-            )
+            if (isAi) {
+                AppBrandMark(
+                    size = 12.dp,
+                    tint = colors.accentPrimary
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = null,
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(11.dp)
+                )
+            }
             Text(
                 text = if (isAi) "AI 回复" else "手动",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),

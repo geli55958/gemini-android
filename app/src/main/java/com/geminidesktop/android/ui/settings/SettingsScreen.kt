@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.geminidesktop.android.ui.theme.AppFontFamily
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import com.geminidesktop.android.viewmodel.SettingsViewModel
 
@@ -102,7 +103,10 @@ fun SettingsScreen(
                     }
                     Text(
                         text = "设置",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = AppFontFamily,
+                            fontWeight = FontWeight.SemiBold
+                        ),
                         color = colors.textPrimary,
                         modifier = Modifier.padding(start = 4.dp)
                     )
@@ -194,8 +198,8 @@ fun SettingsScreen(
                 SettingsSection.APPEARANCE -> AppearanceSettingsSection(
                     settings = uiState.settings,
                     onThemeChange = viewModel::updateTheme,
-                    onBodyFontSizeChange = viewModel::updateBodyFontSizeSp,
-                    onGlowIntensityChange = viewModel::updateGlowIntensity
+                    onThemeToneChange = viewModel::updateThemeTone,
+                    onBodyFontSizeChange = viewModel::updateBodyFontSizeSp
                 )
 
                 SettingsSection.PROFILE -> ProfileGeneralSection(

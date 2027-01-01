@@ -420,6 +420,17 @@ data class ModelCapabilities(
     val maxOutputTokens: Int? = null
 )
 
+private val DEEPSEEK_BRAND_REGEX = Regex("(?i)deepseek")
+
+/**
+ * Normalizes known brand capitalization in model display labels (e.g. "Deepseek" -> "DeepSeek").
+ */
+fun normalizeModelDisplayName(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return ""
+    return DEEPSEEK_BRAND_REGEX.replace(trimmed, "DeepSeek")
+}
+
 @Serializable
 data class ModelConfig(
     val id: String,
@@ -432,8 +443,10 @@ data class ModelConfig(
     val customDisplayName: String? = null
 ) {
     val effectiveDisplayName: String
-        get() = customDisplayName?.trim()?.takeIf { it.isNotEmpty() }
-            ?: displayName.trim().ifEmpty { id }
+        get() = normalizeModelDisplayName(
+            customDisplayName?.trim()?.takeIf { it.isNotEmpty() }
+                ?: displayName.trim().ifEmpty { id }
+        )
 }
 
 @Serializable

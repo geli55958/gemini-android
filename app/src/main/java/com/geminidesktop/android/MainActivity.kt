@@ -5,6 +5,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -24,6 +26,7 @@ import com.geminidesktop.android.viewmodel.NotebookViewModel
 import com.geminidesktop.android.viewmodel.SearchViewModel
 import com.geminidesktop.android.viewmodel.SettingsViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -59,9 +62,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private var demoDirective by mutableStateOf<DemoUiDirective?>(null)
+    private var workspaceReadyToDraw: Boolean = false
+    private var preDrawListener: ViewTreeObserver.OnPreDrawListener? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Eagerly instantiate ChatViewModel so local settings/providers hydration starts immediately
+        workspaceReadyToDraw = chatViewModel.uiState.value.isWorkspaceLoaded
+
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
@@ -83,9 +91,56 @@ class MainActivity : ComponentActivity() {
                 settingsViewModel = settingsViewModel,
                 fileIngestionService = appContainer.fileIngestionService,
                 blobStore = appContainer.blobStore,
-                demoDirective = demoDirective
+                demoDirective = demoDirective,
+                onWorkspaceReady = { markWorkspaceReadyToDraw() }
             )
         }
+
+        if (!workspaceReadyToDraw) {
+            val contentView = findViewById<View>(android.R.id.content)
+            val listener = object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    if (workspaceReadyToDraw) {
+                        if (contentView.viewTreeObserver.isAlive) {
+                            contentView.viewTreeObserver.removeOnPreDrawListener(this)
+                        }
+                        preDrawListener = null
+                        return true
+                    }
+                    return false
+                }
+            }
+            preDrawListener = listener
+            contentView.viewTreeObserver.addOnPreDrawListener(listener)
+            lifecycleScope.launch {
+                delay(STARTUP_PRE_DRAW_TIMEOUT_MS)
+                markWorkspaceReadyToDraw()
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        val contentView = findViewById<View>(android.R.id.content)
+        preDrawListener?.let { listener ->
+            if (contentView != null && contentView.viewTreeObserver.isAlive) {
+                contentView.viewTreeObserver.removeOnPreDrawListener(listener)
+            }
+            preDrawListener = null
+        }
+        super.onDestroy()
+    }
+
+    private fun markWorkspaceReadyToDraw() {
+        if (workspaceReadyToDraw) return
+        workspaceReadyToDraw = true
+        val contentView = findViewById<View>(android.R.id.content) ?: return
+        preDrawListener?.let { listener ->
+            if (contentView.viewTreeObserver.isAlive) {
+                contentView.viewTreeObserver.removeOnPreDrawListener(listener)
+            }
+            preDrawListener = null
+        }
+        contentView.invalidate()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -178,5 +233,9 @@ class MainActivity : ComponentActivity() {
                 chatViewModel.addPendingAttachments(ingested)
             }
         }
+    }
+
+    companion object {
+        private const val STARTUP_PRE_DRAW_TIMEOUT_MS = 1_500L
     }
 }

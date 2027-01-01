@@ -23,17 +23,17 @@ enum class ThemeMode {
 }
 
 @Serializable
+enum class ThemeTone {
+    @SerialName("warm") WARM,
+    @SerialName("neutral") NEUTRAL,
+    @SerialName("cool") COOL
+}
+
+@Serializable
 enum class FontSizeScale {
     @SerialName("sm") SM,
     @SerialName("md") MD,
     @SerialName("lg") LG
-}
-
-@Serializable
-enum class GlowIntensity {
-    @SerialName("standard") STANDARD,
-    @SerialName("soft") SOFT,
-    @SerialName("off") OFF
 }
 
 @Serializable
@@ -65,9 +65,9 @@ data class GenerationDefaults(
 data class AppSettings(
     val schemaVersion: Int = 1,
     val theme: ThemeMode = ThemeMode.LIGHT,
+    val themeTone: ThemeTone = ThemeTone.WARM,
     val fontSize: FontSizeScale = FontSizeScale.MD,
-    val bodyFontSizeSp: Float? = null,
-    val glowIntensity: GlowIntensity = GlowIntensity.STANDARD,
+    val bodyFontSizeSp: Float? = 16.0f,
     val activeProviderId: String? = null,
     val activeModelId: String? = null,
     val profile: UserProfile = UserProfile(),

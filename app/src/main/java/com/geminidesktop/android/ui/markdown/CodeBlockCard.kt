@@ -37,10 +37,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.geminidesktop.android.ui.theme.CodeFontFamily
 import com.geminidesktop.android.ui.theme.GeminiCodeColors
 import com.geminidesktop.android.ui.theme.GeminiCodeTextStyle
 import com.geminidesktop.android.ui.theme.GeminiTheme
@@ -94,7 +94,7 @@ fun CodeBlockCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(colors.bgSurfaceTonal)
+                    .background(colors.bgCodeHeader)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -102,7 +102,7 @@ fun CodeBlockCard(
                 Text(
                     text = displayLang,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = CodeFontFamily
                     ),
                     color = colors.textSecondary
                 )

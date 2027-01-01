@@ -56,6 +56,7 @@ data class ErrorBannerState(
 )
 
 data class ChatUiState(
+    val isWorkspaceLoaded: Boolean = false,
     val conversations: List<ConversationSummary> = emptyList(),
     val activeConversation: Conversation? = null,
     val activeBranch: List<ResolvedBranchItem> = emptyList(),
@@ -102,9 +103,10 @@ data class ChatUiState(
         get() {
             val provider = providers.firstOrNull { it.id == activeProviderId }
             val model = provider?.models?.firstOrNull { it.id == activeModelId }
-            return model?.effectiveDisplayName?.takeIf { it.isNotBlank() }
+            val raw = model?.effectiveDisplayName?.takeIf { it.isNotBlank() }
                 ?: activeModelId?.takeIf { it.isNotBlank() }
                 ?: "Gemini"
+            return com.geminidesktop.android.domain.model.normalizeModelDisplayName(raw)
         }
 
     val effectiveThinkingMode: ThinkingMode
@@ -149,42 +151,66 @@ class ChatViewModel(
     private var pendingUsage: TokenUsage? = null
     private var flushJob: Job? = null
 
+    private data class WorkspaceSnapshot(
+        val settings: AppSettings,
+        val providers: List<ProviderConfig>,
+        val conversations: List<ConversationSummary>,
+        val notebooks: List<NotebookSummary>,
+        val activeConversation: Conversation?
+    )
+
     init {
         refreshWorkspace()
     }
 
     fun refreshWorkspace() {
         viewModelScope.launch {
-            val settings = withContext(Dispatchers.IO) { repository.getSettings() }
-            val providers = withContext(Dispatchers.IO) { repository.listProviders() }
-            val conversations = withContext(Dispatchers.IO) { repository.listConversations() }
-            val notebooks = withContext(Dispatchers.IO) { repository.listNotebooks() }
-
             val currentActiveId = _uiState.value.activeConversation?.id
-            val reloadedActive = if (currentActiveId != null) {
-                withContext(Dispatchers.IO) { repository.getConversation(currentActiveId) }
-            } else {
-                null
+            val snapshot = runCatching {
+                withContext(Dispatchers.IO) {
+                    val settings = repository.getSettings()
+                    val providers = repository.listProviders()
+                    val conversations = repository.listConversations()
+                    val notebooks = repository.listNotebooks()
+                    val reloadedActive = if (currentActiveId != null) {
+                        repository.getConversation(currentActiveId)
+                    } else {
+                        null
+                    }
+                    WorkspaceSnapshot(
+                        settings = settings,
+                        providers = providers,
+                        conversations = conversations,
+                        notebooks = notebooks,
+                        activeConversation = reloadedActive
+                    )
+                }
+            }.getOrNull()
+
+            if (snapshot == null) {
+                _uiState.update { state -> state.copy(isWorkspaceLoaded = true) }
+                return@launch
             }
 
             val (resolvedProviderId, resolvedModelId) = resolveProviderAndModel(
-                providers = providers,
-                preferredProviderId = reloadedActive?.providerId ?: settings.activeProviderId,
-                preferredModelId = reloadedActive?.modelId ?: settings.activeModelId
+                providers = snapshot.providers,
+                preferredProviderId = snapshot.activeConversation?.providerId ?: snapshot.settings.activeProviderId,
+                preferredModelId = snapshot.activeConversation?.modelId ?: snapshot.settings.activeModelId
             )
 
             _uiState.update { state ->
                 state.copy(
-                    settings = settings,
-                    providers = providers,
-                    conversations = conversations,
-                    notebooks = notebooks,
-                    activeConversation = reloadedActive,
-                    activeBranch = reloadedActive?.let { BranchResolver.resolveActiveBranch(it.messages) }.orEmpty(),
+                    isWorkspaceLoaded = true,
+                    settings = snapshot.settings,
+                    providers = snapshot.providers,
+                    conversations = snapshot.conversations,
+                    notebooks = snapshot.notebooks,
+                    activeConversation = snapshot.activeConversation,
+                    activeBranch = snapshot.activeConversation?.let { BranchResolver.resolveActiveBranch(it.messages) }.orEmpty(),
                     activeProviderId = resolvedProviderId,
                     activeModelId = resolvedModelId,
                     thinkingMode = ThinkingPolicy.coerceForModel(
-                        mode = settings.generation.thinkingMode,
+                        mode = snapshot.settings.generation.thinkingMode,
                         modelId = resolvedModelId
                     )
                 )
@@ -221,20 +247,6 @@ class ChatViewModel(
 
     fun dismissErrorBanner() {
         _uiState.update { it.copy(errorBanner = null) }
-    }
-
-    fun setCnSearchMode(mode: CnSearchMode) {
-        _uiState.update { s ->
-            s.copy(settings = s.settings.copy(cnSearch = s.settings.cnSearch.copy(mode = mode)))
-        }
-        viewModelScope.launch {
-            val updated = withContext(Dispatchers.IO) {
-                repository.updateSettings { settings ->
-                    settings.copy(cnSearch = settings.cnSearch.copy(mode = mode))
-                }
-            }
-            _uiState.update { it.copy(settings = updated) }
-        }
     }
 
     fun selectModelAndThinking(

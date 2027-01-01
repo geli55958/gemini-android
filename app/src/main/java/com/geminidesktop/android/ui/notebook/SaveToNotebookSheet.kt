@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Button
@@ -39,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.geminidesktop.android.domain.model.NotebookSummary
+import com.geminidesktop.android.ui.common.ClaudePlusIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,10 +112,10 @@ fun SaveToNotebookSheet(
                     TextButton(
                         onClick = { creatingNewNotebook = !creatingNewNotebook }
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
+                        ClaudePlusIcon(
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp),
+                            strokeWidth = 1.45.dp
                         )
                         Spacer(modifier = Modifier.size(4.dp))
                         Text(if (creatingNewNotebook) "选择已有笔记本" else "快速新建")

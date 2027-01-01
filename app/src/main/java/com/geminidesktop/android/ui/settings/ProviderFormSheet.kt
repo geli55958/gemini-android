@@ -16,11 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -49,6 +50,7 @@ import com.geminidesktop.android.domain.model.ModelConfig
 import com.geminidesktop.android.domain.model.ProviderConfig
 import com.geminidesktop.android.domain.model.ProviderProtocol
 import com.geminidesktop.android.ui.chat.ModelRenameDialog
+import com.geminidesktop.android.ui.common.ClaudePlusIcon
 import com.geminidesktop.android.ui.common.NonDraggableBottomSheet
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import com.geminidesktop.android.viewmodel.SaveProviderInput
@@ -294,28 +296,37 @@ fun ProviderFormSheet(
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(
-                    onClick = {
-                        val trimmed = customModelId.trim()
-                        val customAlias = customModelDisplayName.trim().takeIf { it.isNotEmpty() }
-                        if (trimmed.isNotEmpty() && models.none { it.id == trimmed }) {
-                            models = models + ModelConfig(
-                                id = trimmed,
-                                displayName = trimmed,
-                                providerId = initialProvider?.id.orEmpty(),
-                                enabled = true,
-                                isCustom = true,
-                                customDisplayName = customAlias
-                            )
-                            customModelId = ""
-                            customModelDisplayName = ""
-                        }
-                    }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(colors.bgSurfaceTonal)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = "添加模型",
+                            onClick = {
+                                val trimmed = customModelId.trim()
+                                val customAlias = customModelDisplayName.trim().takeIf { it.isNotEmpty() }
+                                if (trimmed.isNotEmpty() && models.none { it.id == trimmed }) {
+                                    models = models + ModelConfig(
+                                        id = trimmed,
+                                        displayName = trimmed,
+                                        providerId = initialProvider?.id.orEmpty(),
+                                        enabled = true,
+                                        isCustom = true,
+                                        customDisplayName = customAlias
+                                    )
+                                    customModelId = ""
+                                    customModelDisplayName = ""
+                                }
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "添加模型",
-                        tint = colors.accentPrimary
+                    ClaudePlusIcon(
+                        tint = colors.accentPrimary,
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 1.5.dp
                     )
                 }
             }

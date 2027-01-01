@@ -140,7 +140,7 @@ fun PushSlideDrawerContainer(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.06f * (1f - progress.value)))
+                        .background(colors.drawerScrim.copy(alpha = colors.drawerScrim.alpha * (1f - progress.value)))
                 )
             }
 

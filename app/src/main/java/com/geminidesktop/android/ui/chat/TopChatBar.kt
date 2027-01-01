@@ -1,7 +1,7 @@
 package com.geminidesktop.android.ui.chat
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,12 +35,28 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.domain.model.ThinkingMode
+import com.geminidesktop.android.domain.model.normalizeModelDisplayName
+import com.geminidesktop.android.ui.common.SoftShadowLayer
 import com.geminidesktop.android.ui.common.UserAvatar
+import com.geminidesktop.android.ui.common.softDiffusedShadow
+import com.geminidesktop.android.ui.theme.AppFontFamily
 import com.geminidesktop.android.ui.theme.GeminiTheme
+
+internal val LightThinkingBadgeTextColor = Color(0xFF4E4E4B)
+internal val DarkThinkingBadgeTextColor = Color(0xFFC8C8C4)
+
+private val LightTopBarShadowLayers = listOf(
+    SoftShadowLayer(blur = 8.dp, offsetY = 2.dp, alpha = 0.04f)
+)
+
+private val DarkTopBarShadowLayers = listOf(
+    SoftShadowLayer(blur = 8.dp, offsetY = 2.dp, alpha = 0.14f)
+)
 
 /**
  * Concise Chinese badge label for [ThinkingMode], shared between [TopChatBar] and [ModelPickerSheet].
@@ -56,9 +73,9 @@ fun ThinkingMode.shortLabel(): String = when (this) {
 
 /**
  * Claude-inspired floating top app bar sitting over the soft gray outer backdrop:
- * - Left: 42dp white circular menu button with asymmetric 2-line icon -> opens Push/Slide Drawer
- * - Center: Clean single-line model + thinking tier trigger -> opens ModelPickerSheet
- * - Right: Split twin-capsule pill (`New Chat` | `Avatar -> Settings`)
+ * - Left: 46dp pure white circular menu button with whisper-soft diffused shadow (no harsh border)
+ * - Center: Clean single-line AppFontFamily model name + micro-capsule thinking tier pill + chevron
+ * - Right: Borderless soft-shadow split twin-capsule pill (`New Chat` | `Avatar -> Settings`)
  */
 @Composable
 fun TopChatBar(
@@ -74,8 +91,13 @@ fun TopChatBar(
     showNewChatButton: Boolean = true
 ) {
     val colors = GeminiTheme.colors
-    val pillBorder = BorderStroke(0.8.dp, colors.borderSubtle)
-    val pillElevation = if (colors.isDark) 0.dp else 2.dp
+    val buttonShadowLayers = if (colors.isDark) DarkTopBarShadowLayers else LightTopBarShadowLayers
+    val normalizedModelName = remember(modelName) {
+        normalizeModelDisplayName(modelName).ifBlank { "选择模型" }
+    }
+    val thinkingBadgeBg = if (colors.isDark) colors.bgUserBubble else colors.bgHover
+    val thinkingBadgeTextColor = if (colors.isDark) DarkThinkingBadgeTextColor else LightThinkingBadgeTextColor
+    val thinkingBadgeShape = remember { RoundedCornerShape(8.dp) }
 
     Row(
         modifier = modifier
@@ -88,10 +110,14 @@ fun TopChatBar(
         Surface(
             shape = CircleShape,
             color = colors.bgFloatingPill,
-            border = pillBorder,
-            shadowElevation = pillElevation,
+            shadowElevation = 0.dp,
             modifier = Modifier
                 .size(46.dp)
+                .softDiffusedShadow(
+                    shape = CircleShape,
+                    fillColor = colors.bgFloatingPill,
+                    layers = buttonShadowLayers
+                )
                 .clip(CircleShape)
                 .clickable(
                     role = Role.Button,
@@ -143,10 +169,16 @@ fun TopChatBar(
             horizontalArrangement = Arrangement.Start
         ) {
             Text(
-                text = modelName.ifBlank { "选择模型" },
+                text = normalizedModelName,
                 style = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = AppFontFamily,
                     fontSize = 18.5.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 23.sp,
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.None
+                    )
                 ),
                 color = colors.textPrimary,
                 maxLines = 1,
@@ -154,16 +186,30 @@ fun TopChatBar(
                 modifier = Modifier.weight(1f, fill = false)
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = thinkingMode.shortLabel(),
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Normal
-                ),
-                color = colors.textTertiary,
-                maxLines = 1
-            )
-            Spacer(modifier = Modifier.width(2.dp))
+            Box(
+                modifier = Modifier
+                    .clip(thinkingBadgeShape)
+                    .background(thinkingBadgeBg)
+                    .padding(horizontal = 6.5.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = thinkingMode.shortLabel(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = AppFontFamily,
+                        fontSize = 12.5.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.Both
+                        )
+                    ),
+                    color = thinkingBadgeTextColor,
+                    maxLines = 1
+                )
+            }
+            Spacer(modifier = Modifier.width(3.dp))
             Icon(
                 imageVector = Icons.Rounded.KeyboardArrowDown,
                 contentDescription = "选择模型",
@@ -178,27 +224,35 @@ fun TopChatBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                val leftShape = RoundedCornerShape(
-                    topStart = 23.dp,
-                    bottomStart = 23.dp,
-                    topEnd = 5.dp,
-                    bottomEnd = 5.dp
-                )
-                val rightShape = RoundedCornerShape(
-                    topStart = 5.dp,
-                    bottomStart = 5.dp,
-                    topEnd = 23.dp,
-                    bottomEnd = 23.dp
-                )
+                val leftShape = remember {
+                    RoundedCornerShape(
+                        topStart = 23.dp,
+                        bottomStart = 23.dp,
+                        topEnd = 5.dp,
+                        bottomEnd = 5.dp
+                    )
+                }
+                val rightShape = remember {
+                    RoundedCornerShape(
+                        topStart = 5.dp,
+                        bottomStart = 5.dp,
+                        topEnd = 23.dp,
+                        bottomEnd = 23.dp
+                    )
+                }
 
                 Surface(
                     shape = leftShape,
                     color = colors.bgFloatingPill,
-                    border = pillBorder,
-                    shadowElevation = pillElevation,
+                    shadowElevation = 0.dp,
                     modifier = Modifier
                         .width(46.dp)
                         .height(46.dp)
+                        .softDiffusedShadow(
+                            shape = leftShape,
+                            fillColor = colors.bgFloatingPill,
+                            layers = buttonShadowLayers
+                        )
                         .clip(leftShape)
                         .clickable(
                             role = Role.Button,
@@ -220,11 +274,15 @@ fun TopChatBar(
                 Surface(
                     shape = rightShape,
                     color = colors.bgFloatingPill,
-                    border = pillBorder,
-                    shadowElevation = pillElevation,
+                    shadowElevation = 0.dp,
                     modifier = Modifier
                         .width(46.dp)
                         .height(46.dp)
+                        .softDiffusedShadow(
+                            shape = rightShape,
+                            fillColor = colors.bgFloatingPill,
+                            layers = buttonShadowLayers
+                        )
                         .clip(rightShape)
                         .clickable(
                             role = Role.Button,
@@ -250,10 +308,14 @@ fun TopChatBar(
             Surface(
                 shape = CircleShape,
                 color = colors.bgFloatingPill,
-                border = pillBorder,
-                shadowElevation = pillElevation,
+                shadowElevation = 0.dp,
                 modifier = Modifier
                     .size(46.dp)
+                    .softDiffusedShadow(
+                        shape = CircleShape,
+                        fillColor = colors.bgFloatingPill,
+                        layers = buttonShadowLayers
+                    )
                     .clip(CircleShape)
                     .clickable(
                         role = Role.Button,

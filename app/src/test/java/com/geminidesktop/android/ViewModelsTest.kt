@@ -4,6 +4,7 @@ import com.geminidesktop.android.data.api.OpenAIClient
 import com.geminidesktop.android.data.api.StreamDataGateway
 import com.geminidesktop.android.data.api.StreamManager
 import com.geminidesktop.android.data.api.TitleGenerator
+import com.geminidesktop.android.data.storage.AppJson
 import com.geminidesktop.android.data.storage.BackupImportMode
 import com.geminidesktop.android.data.storage.BackupService
 import com.geminidesktop.android.data.storage.BlobStore
@@ -17,7 +18,6 @@ import com.geminidesktop.android.domain.model.AttachmentKind
 import com.geminidesktop.android.domain.model.Conversation
 import com.geminidesktop.android.domain.model.FontSizeScale
 import com.geminidesktop.android.domain.model.GenerationDefaults
-import com.geminidesktop.android.domain.model.GlowIntensity
 import com.geminidesktop.android.domain.model.Message
 import com.geminidesktop.android.domain.model.MessageRole
 import com.geminidesktop.android.domain.model.MessageStatus
@@ -393,11 +393,10 @@ class ViewModelsTest {
         assertFalse(vm.uiState.value.toString().contains(rawSecret))
         assertTrue(savedProvider.apiKeyPreview.contains("••••"))
 
-        // Update theme, font, glow, profile, generation
+        // Update theme, font, profile, generation
         val sampleAvatarDataUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2m8AAAAASUVORK5CYII="
         vm.updateTheme(ThemeMode.DARK)
         vm.updateFontSize(FontSizeScale.LG)
-        vm.updateGlowIntensity(GlowIntensity.SOFT)
         vm.updateProfile(UserProfile(displayName = "Alice", avatarDataUrl = sampleAvatarDataUrl))
         vm.updateGeneration(
             GenerationDefaults(
@@ -411,7 +410,6 @@ class ViewModelsTest {
             val s = vm.uiState.value.settings
             s.theme == ThemeMode.DARK &&
                 s.fontSize == FontSizeScale.LG &&
-                s.glowIntensity == GlowIntensity.SOFT &&
                 s.profile.displayName == "Alice" &&
                 s.profile.avatarDataUrl == sampleAvatarDataUrl &&
                 s.generation.temperature == 0.35
@@ -953,5 +951,85 @@ class ViewModelsTest {
         assertEquals(16.5f, persisted.bodyFontSizeSp!!, 0.001f)
         assertEquals(FontSizeScale.LG, persisted.fontSize)
         assertEquals(16.5f, settingsVm.uiState.value.settings.effectiveBodyFontSizeSp(), 0.001f)
+    }
+
+    @Test
+    fun legacySettingsJson_withRemovedGlowIntensityField_deserializesCleanly() {
+        val legacyJson = """
+            {
+              "schemaVersion": 1,
+              "theme": "light",
+              "fontSize": "md",
+              "glowIntensity": "standard",
+              "bodyFontSizeSp": 16.0
+            }
+        """.trimIndent()
+        val decoded = AppJson.decodeFromString(AppSettings.serializer(), legacyJson)
+        assertEquals(ThemeMode.LIGHT, decoded.theme)
+        assertEquals(FontSizeScale.MD, decoded.fontSize)
+        assertEquals(16.0f, decoded.effectiveBodyFontSizeSp(), 0.001f)
+    }
+
+    @Test
+    fun chatViewModel_coldStartAtomicallyHydratesConfiguredApiAndCustomModelName() = runBlocking {
+        repository.saveProvider(
+            ProviderConfig(
+                id = "prov_configured",
+                name = "My Provider",
+                protocol = ProviderProtocol.GEMINI_NATIVE,
+                baseUrl = "https://generativelanguage.googleapis.com/v1beta",
+                enabled = true,
+                apiKeyRef = "ref_configured",
+                models = listOf(
+                    ModelConfig(
+                        id = "gemini-4-neon",
+                        providerId = "prov_configured",
+                        displayName = "Gemini 4 Neon",
+                        customDisplayName = "我的专属模型",
+                        enabled = true
+                    )
+                ),
+                createdAt = 1L,
+                updatedAt = 1L
+            ),
+            rawApiKey = "AIzaSyConfiguredKey123456"
+        )
+        repository.updateSettings {
+            it.copy(
+                theme = ThemeMode.DARK,
+                activeProviderId = "prov_configured",
+                activeModelId = "gemini-4-neon",
+                profile = UserProfile(displayName = "林同学"),
+                generation = GenerationDefaults(thinkingMode = ThinkingMode.MEDIUM)
+            )
+        }
+
+        val vm = ChatViewModel(repository, streamManager, titleGenerator)
+        awaitCondition { vm.uiState.value.isWorkspaceLoaded }
+
+        val loaded = vm.uiState.value
+        assertTrue(loaded.isWorkspaceLoaded)
+        assertTrue(loaded.hasConfiguredProvider)
+        assertEquals("我的专属模型", loaded.activeModelDisplayName)
+        assertEquals("林同学", loaded.settings.profile.displayName)
+        assertEquals(ThemeMode.DARK, loaded.settings.theme)
+        assertEquals(ThinkingMode.MEDIUM, loaded.effectiveThinkingMode)
+
+        // Subsequent refresh keeps isWorkspaceLoaded true (no blank/default flicker)
+        vm.refreshWorkspace()
+        assertTrue(vm.uiState.value.isWorkspaceLoaded)
+        assertTrue(vm.uiState.value.hasConfiguredProvider)
+        assertEquals("我的专属模型", vm.uiState.value.activeModelDisplayName)
+    }
+
+    @Test
+    fun chatViewModel_coldStartWithEmptyWorkspaceStillMarksLoaded() = runBlocking {
+        val vm = ChatViewModel(repository, streamManager, titleGenerator)
+        awaitCondition { vm.uiState.value.isWorkspaceLoaded }
+
+        val loaded = vm.uiState.value
+        assertTrue(loaded.isWorkspaceLoaded)
+        assertFalse(loaded.hasConfiguredProvider)
+        assertEquals("Gemini", loaded.activeModelDisplayName)
     }
 }

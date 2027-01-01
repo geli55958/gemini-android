@@ -1,12 +1,20 @@
 package com.geminidesktop.android
 
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.ui.markdown.MarkdownMathPreprocessor
 import com.geminidesktop.android.ui.markdown.MathSelectionClipboardMapper
 import com.geminidesktop.android.ui.markdown.MdBlock
 import com.geminidesktop.android.ui.markdown.MdInline
 import com.geminidesktop.android.ui.markdown.MdTableAlignment
+import com.geminidesktop.android.ui.markdown.computePlaceholderSp
 import com.geminidesktop.android.ui.markdown.formatLatexToUnicode
 import com.geminidesktop.android.ui.markdown.parseMarkdownDocument
+import com.geminidesktop.android.ui.markdown.resolveBlockMathTextStyle
+import com.geminidesktop.android.ui.markdown.resolveInlineMathTextStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -272,5 +280,25 @@ class MarkdownMathPreprocessorTest {
         val plain = "没有任何公式哨兵的普通中文文本 123"
         assertEquals(plain, MathSelectionClipboardMapper.expandSentinels(plain, mapping))
         assertEquals(plain, MathSelectionClipboardMapper.expandSentinels(plain, emptyMap()))
+    }
+
+    @Test
+    fun mathSelectionHighlightHelpers_preserveFullHeightAcrossFontScales() {
+        val baseStyle = TextStyle(fontSize = 15.5.sp, lineHeight = 24.8.sp)
+
+        val blockStyle = resolveBlockMathTextStyle(baseStyle, 17.36.sp)
+        assertEquals(TextUnit.Unspecified, blockStyle.lineHeight)
+        assertEquals(TextAlign.Center, blockStyle.textAlign)
+        assertEquals(false, blockStyle.platformStyle?.paragraphStyle?.includeFontPadding)
+        assertEquals(17.36f, blockStyle.fontSize.value, 0.001f)
+
+        val inlineStyle = resolveInlineMathTextStyle(baseStyle)
+        assertEquals(LineHeightStyle.Mode.Minimum, inlineStyle.lineHeightStyle?.mode)
+        assertEquals(LineHeightStyle.Trim.None, inlineStyle.lineHeightStyle?.trim)
+
+        // Exact linear px-to-sp mapping across system font scales
+        assertEquals(100f / (2.75f * 1.0f), computePlaceholderSp(100f, 2.75f, 1.0f).value, 0.001f)
+        assertEquals(100f / (2.75f * 1.15f), computePlaceholderSp(100f, 2.75f, 1.15f).value, 0.001f)
+        assertEquals(100f / (3.0f * 1.3f), computePlaceholderSp(100f, 3.0f, 1.3f).value, 0.001f)
     }
 }

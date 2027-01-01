@@ -210,7 +210,7 @@ fun ErrorBannerCard(
                         shape = RoundedCornerShape(20.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.statusDanger,
-                            contentColor = if (colors.isDark) colors.bgCanvas else androidx.compose.ui.graphics.Color.White
+                            contentColor = colors.onStatusDanger
                         ),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         modifier = Modifier.height(34.dp)

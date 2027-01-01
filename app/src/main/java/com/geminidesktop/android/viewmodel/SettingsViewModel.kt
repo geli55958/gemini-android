@@ -20,7 +20,6 @@ import com.geminidesktop.android.domain.model.CnSearchMode
 import com.geminidesktop.android.domain.model.CnSearchSettings
 import com.geminidesktop.android.domain.model.FontSizeScale
 import com.geminidesktop.android.domain.model.GenerationDefaults
-import com.geminidesktop.android.domain.model.GlowIntensity
 import com.geminidesktop.android.domain.model.GlobalMemorySettings
 import com.geminidesktop.android.domain.model.MemoryCategory
 import com.geminidesktop.android.domain.model.MemoryEntry
@@ -28,6 +27,7 @@ import com.geminidesktop.android.domain.model.ModelConfig
 import com.geminidesktop.android.domain.model.ProviderConfig
 import com.geminidesktop.android.domain.model.ProviderProtocol
 import com.geminidesktop.android.domain.model.ThemeMode
+import com.geminidesktop.android.domain.model.ThemeTone
 import com.geminidesktop.android.domain.model.UserProfile
 import com.geminidesktop.android.domain.model.snapBodyFontSizeSp
 import java.util.UUID
@@ -327,6 +327,10 @@ class SettingsViewModel(
         updateSettings { it.copy(theme = theme) }
     }
 
+    fun updateThemeTone(tone: ThemeTone) {
+        updateSettings { it.copy(themeTone = tone) }
+    }
+
     fun updateFontSize(fontSize: FontSizeScale) {
         val mappedSp = when (fontSize) {
             FontSizeScale.SM -> 14.5f
@@ -344,10 +348,6 @@ class SettingsViewModel(
             else -> FontSizeScale.LG
         }
         updateSettings { it.copy(fontSize = approxScale, bodyFontSizeSp = snapped) }
-    }
-
-    fun updateGlowIntensity(glowIntensity: GlowIntensity) {
-        updateSettings { it.copy(glowIntensity = glowIntensity) }
     }
 
     fun updateProfile(profile: UserProfile) {

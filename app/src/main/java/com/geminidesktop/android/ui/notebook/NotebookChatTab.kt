@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LibraryBooks
@@ -54,6 +52,8 @@ import com.geminidesktop.android.domain.model.Notebook
 import com.geminidesktop.android.domain.model.StreamPhase
 import com.geminidesktop.android.ui.chat.ChatThread
 import com.geminidesktop.android.ui.chat.FloatingComposer
+import com.geminidesktop.android.ui.common.AppBrandMark
+import com.geminidesktop.android.ui.common.ClaudePlusIcon
 import com.geminidesktop.android.ui.markdown.MarkdownRenderer
 import com.geminidesktop.android.ui.theme.GeminiTheme
 
@@ -379,17 +379,16 @@ private fun ActiveSourcesBar(
                 DropdownMenuItem(
                     text = {
                         Text(
-                            text = "+ 新对话",
+                            text = "新对话",
                             color = colors.accentPrimary,
                             fontWeight = FontWeight.Medium
                         )
                     },
                     leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = null,
+                        ClaudePlusIcon(
                             tint = colors.accentPrimary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 1.5.dp
                         )
                     },
                     onClick = {
@@ -435,12 +434,7 @@ private fun NotebookChatEmptyState(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.AutoAwesome,
-                contentDescription = null,
-                tint = colors.accentPrimary,
-                modifier = Modifier.size(34.dp)
-            )
+            AppBrandMark(size = 44.dp)
             Text(
                 text = notebookTitle.ifBlank { "笔记本对话" },
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),

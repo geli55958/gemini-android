@@ -60,7 +60,7 @@ fun FilterBottomSheet(
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = colors.bgSurface,
-        scrimColor = Color.Black.copy(alpha = 0.32f),
+        scrimColor = colors.scrim,
         dragHandle = {
             Box(
                 modifier = Modifier

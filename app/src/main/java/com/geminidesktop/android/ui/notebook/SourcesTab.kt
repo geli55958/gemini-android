@@ -21,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
@@ -63,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.domain.model.AttachmentExtractionStatus
 import com.geminidesktop.android.domain.model.NotebookSource
 import com.geminidesktop.android.domain.model.NotebookSourceOrigin
+import com.geminidesktop.android.ui.common.ClaudePlusIcon
 import com.geminidesktop.android.ui.theme.GeminiTheme
 
 /**
@@ -123,7 +123,7 @@ fun SourcesTab(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "+ 添加文件",
+                        text = "添加文件",
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -140,14 +140,14 @@ fun SourcesTab(
                         contentColor = colors.textPrimary
                     )
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                    ClaudePlusIcon(
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 1.5.dp
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "+ 添加文本来源",
+                        text = "添加文本来源",
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

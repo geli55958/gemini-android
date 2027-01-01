@@ -13,15 +13,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.TravelExplore
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,9 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -46,100 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.geminidesktop.android.data.search.cn.CnEngineDiagnostics
 import com.geminidesktop.android.domain.model.CnSearchHit
-import com.geminidesktop.android.domain.model.CnSearchMode
 import com.geminidesktop.android.ui.theme.GeminiTheme
-
-/**
- * Compact tri-state chip above the main chat composer for controlling domestic blindspot search.
- */
-@Composable
-fun CnSearchChip(
-    mode: CnSearchMode,
-    onSelected: (CnSearchMode) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = GeminiTheme.colors
-    var open by remember { mutableStateOf(false) }
-    val active = mode != CnSearchMode.OFF
-    val label = when (mode) {
-        CnSearchMode.OFF -> "国内补盲：关"
-        CnSearchMode.AUTO -> "国内补盲：智能"
-        CnSearchMode.ALWAYS -> "国内补盲：开"
-    }
-
-    Box(modifier = modifier) {
-        Surface(
-            modifier = Modifier
-                .clip(CircleShape)
-                .clickable(
-                    role = Role.Button,
-                    onClick = { open = true }
-                ),
-            shape = CircleShape,
-            color = if (active) colors.bgSurfaceActive else colors.bgFloatingPill,
-            shadowElevation = if (colors.isDark) 6.dp else 4.dp,
-            border = BorderStroke(
-                width = 0.8.dp,
-                color = if (active) colors.accentPrimary.copy(alpha = 0.32f) else colors.borderDefault
-            )
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.TravelExplore,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    tint = if (active) colors.accentPrimary else colors.textSecondary
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = if (active) FontWeight.Medium else FontWeight.Normal
-                    ),
-                    color = if (active) colors.accentPrimary else colors.textSecondary
-                )
-            }
-        }
-
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            containerColor = colors.bgSurface
-        ) {
-            CnSearchMode.entries.forEach { entry ->
-                val subtitle = when (entry) {
-                    CnSearchMode.OFF -> "仅使用模型与原生搜索"
-                    CnSearchMode.AUTO -> "本地规则识别中文查询自动补盲"
-                    CnSearchMode.ALWAYS -> "每轮强制检索国内来源"
-                }
-                val selected = entry == mode
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(
-                                text = entry.label,
-                                color = if (selected) colors.accentPrimary else colors.textPrimary,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                            )
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textSecondary
-                            )
-                        }
-                    },
-                    onClick = {
-                        open = false
-                        onSelected(entry)
-                    }
-                )
-            }
-        }
-    }
-}
 
 /**
  * Collapsible domestic blindspot sources card rendered above the assistant's ThinkingPanel.

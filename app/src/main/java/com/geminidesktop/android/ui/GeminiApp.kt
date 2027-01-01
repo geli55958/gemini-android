@@ -10,7 +10,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -33,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -44,7 +44,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
@@ -62,13 +61,11 @@ import com.geminidesktop.android.domain.model.NotebookSummary
 import com.geminidesktop.android.domain.model.SourceMessageRef
 import com.geminidesktop.android.domain.model.ThemeMode
 import com.geminidesktop.android.ui.chat.ChatThread
-import com.geminidesktop.android.ui.chat.CnSearchChip
 import com.geminidesktop.android.ui.chat.FloatingComposer
 import com.geminidesktop.android.ui.chat.HomeHero
 import com.geminidesktop.android.ui.chat.ModelPickerSheet
 import com.geminidesktop.android.ui.chat.ScrollToBottomFab
 import com.geminidesktop.android.ui.chat.TopChatBar
-import com.geminidesktop.android.ui.chat.geminiAmbientGlow
 import com.geminidesktop.android.ui.common.ConfirmDialog
 import com.geminidesktop.android.ui.common.GeminiToastSnackbarHost
 import com.geminidesktop.android.ui.common.rememberGeminiHaptics
@@ -130,10 +127,12 @@ fun GeminiApp(
     settingsViewModel: SettingsViewModel,
     fileIngestionService: FileIngestionService,
     blobStore: BlobStore,
-    demoDirective: DemoUiDirective? = null
+    demoDirective: DemoUiDirective? = null,
+    onWorkspaceReady: (() -> Unit)? = null
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val nbState by notebookViewModel.uiState.collectAsState()
+    val settingsUiState by settingsViewModel.uiState.collectAsState()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val haptics = rememberGeminiHaptics()
@@ -141,14 +140,22 @@ fun GeminiApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val fileProviderAuthority = remember(context) { "${context.packageName}.fileprovider" }
 
-    val isDark = when (uiState.settings.theme) {
+    var activeOverlay by remember { mutableStateOf(AppOverlay.NONE) }
+    val effectiveSettings = if (activeOverlay == AppOverlay.SETTINGS) {
+        settingsUiState.settings
+    } else {
+        uiState.settings
+    }
+
+    val isDark = when (effectiveSettings.theme) {
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
 
     // Sync edge-to-edge system bar icon contrast with active light/dark theme
-    LaunchedEffect(isDark, context) {
+    LaunchedEffect(uiState.isWorkspaceLoaded, isDark, context) {
+        if (!uiState.isWorkspaceLoaded) return@LaunchedEffect
         val activity = context as? ComponentActivity ?: return@LaunchedEffect
         val style = if (isDark) {
             SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -161,7 +168,6 @@ fun GeminiApp(
         activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
     }
 
-    var activeOverlay by remember { mutableStateOf(AppOverlay.NONE) }
     var notebookInitialTab by remember { mutableIntStateOf(1) }
     var showModelPicker by remember { mutableStateOf(false) }
     var showAttachSheet by remember { mutableStateOf(false) }
@@ -308,11 +314,25 @@ fun GeminiApp(
     }
 
     GeminiAndroidTheme(
-        themeMode = uiState.settings.theme,
-        fontSizeScale = uiState.settings.fontSize,
-        bodyFontSizeSp = uiState.settings.effectiveBodyFontSizeSp()
+        themeMode = effectiveSettings.theme,
+        themeTone = effectiveSettings.themeTone,
+        fontSizeScale = effectiveSettings.fontSize,
+        bodyFontSizeSp = effectiveSettings.effectiveBodyFontSizeSp()
     ) {
         val colors = GeminiTheme.colors
+
+        if (!uiState.isWorkspaceLoaded) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colors.bgCanvas)
+            )
+            return@GeminiAndroidTheme
+        }
+
+        SideEffect {
+            onWorkspaceReady?.invoke()
+        }
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -569,13 +589,15 @@ fun GeminiApp(
                             }
                         }
 
+                        val activeDisplayModelName = uiState.activeModelDisplayName
+
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .background(colors.bgBackdrop)
                         ) {
                             TopChatBar(
-                                modelName = uiState.activeModelDisplayName,
+                                modelName = activeDisplayModelName,
                                 thinkingMode = uiState.effectiveThinkingMode,
                                 userDisplayName = uiState.settings.profile.displayName,
                                 userAvatarDataUrl = uiState.settings.profile.avatarDataUrl,
@@ -589,48 +611,25 @@ fun GeminiApp(
                             )
 
                             // Claude-style full-bleed rounded-top white card sheet extending to bottom edge
+                            // Pure natural contrast against bgBackdrop — no gray top border or harsh shadow rim
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .fillMaxWidth()
-                                    .shadow(
-                                        elevation = if (colors.isDark) 0.dp else 2.dp,
-                                        shape = cardShape,
-                                        clip = false
-                                    ),
+                                    .fillMaxWidth(),
                                 shape = cardShape,
                                 color = colors.bgChatCard,
-                                border = if (colors.isDark) {
-                                    BorderStroke(0.5.dp, colors.borderSubtle)
-                                } else {
-                                    null
-                                }
+                                shadowElevation = 0.dp,
+                                border = null
                             ) {
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .then(
-                                            if (isEmptyHome) {
-                                                Modifier.geminiAmbientGlow(
-                                                    glowIntensity = uiState.settings.glowIntensity,
-                                                    isDark = colors.isDark,
-                                                    coreColor = colors.glowBottomCore,
-                                                    midColor = colors.glowBottomMid,
-                                                    edgeColor = colors.glowBottomEdge
-                                                )
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
+                                    modifier = Modifier.fillMaxSize()
                                 ) {
                                     // Layer 0: Full-bleed HomeHero or ChatThread scrolling behind floating controls
                                     if (isEmptyHome) {
                                         HomeHero(
                                             displayName = uiState.settings.profile.displayName,
                                             hasConfiguredProvider = uiState.hasConfiguredProvider,
-                                            glowIntensity = uiState.settings.glowIntensity,
                                             onOpenSettings = { openSettings() },
-                                            drawAmbientGlow = false,
                                             modifier = Modifier.padding(bottom = 112.dp)
                                         )
                                     } else {
@@ -711,13 +710,13 @@ fun GeminiApp(
                                             modifier = Modifier
                                                 .align(Alignment.BottomCenter)
                                                 .fillMaxWidth()
-                                                .height(82.dp)
+                                                .height(88.dp)
                                                 .background(
                                                     Brush.verticalGradient(
                                                         colorStops = arrayOf(
                                                             0.0f to Color.Transparent,
-                                                            0.55f to colors.bgChatCard.copy(alpha = 0.72f),
-                                                            1.0f to colors.bgChatCard.copy(alpha = 0.96f)
+                                                            0.52f to colors.bgCanvas.copy(alpha = 0.78f),
+                                                            1.0f to colors.bgCanvas
                                                         )
                                                     )
                                                 )
@@ -736,16 +735,9 @@ fun GeminiApp(
                                             }
                                     ) {
                                         Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 20.dp, end = 20.dp, bottom = 10.dp)
+                                            modifier = Modifier.fillMaxWidth(),
+                                            contentAlignment = Alignment.Center
                                         ) {
-                                            CnSearchChip(
-                                                mode = uiState.cnSearchMode,
-                                                onSelected = { mode -> viewModel.setCnSearchMode(mode) },
-                                                modifier = Modifier.align(Alignment.CenterStart)
-                                            )
-
                                             ScrollToBottomFab(
                                                 visible = showScrollToBottom,
                                                 onClick = {
@@ -755,7 +747,7 @@ fun GeminiApp(
                                                         chatListState.animateScrollToItem(lastIndex)
                                                     }
                                                 },
-                                                modifier = Modifier.align(Alignment.Center)
+                                                bottomPadding = 10.dp
                                             )
                                         }
 
@@ -773,6 +765,11 @@ fun GeminiApp(
                                             },
                                             isStreaming = uiState.isStreaming,
                                             canSend = uiState.canSend,
+                                            placeholder = if (activeDisplayModelName.isNotBlank()) {
+                                                "向 $activeDisplayModelName 提问"
+                                            } else {
+                                                "向 AI 提问"
+                                            },
                                             sendOnEnter = uiState.settings.generation.sendOnEnter,
                                             applyInsets = false,
                                             attachmentStrip = if (uiState.pendingAttachments.isNotEmpty()) {

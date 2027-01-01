@@ -22,16 +22,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +48,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.domain.model.ConversationSummary
 import com.geminidesktop.android.domain.model.NotebookSummary
+import com.geminidesktop.android.ui.common.ClaudePlusIcon
+import com.geminidesktop.android.ui.common.GeminiComposeIcon
+import com.geminidesktop.android.ui.common.GeminiFunnelIcon
+import com.geminidesktop.android.ui.common.GeminiNotebookIcon
+import com.geminidesktop.android.ui.common.GeminiPinIcon
+import com.geminidesktop.android.ui.theme.AppFontFamily
 import com.geminidesktop.android.ui.theme.GeminiTheme
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -87,7 +89,7 @@ fun NavigationDrawerScreen(
     var longPressedConversation by remember { mutableStateOf<ConversationSummary?>(null) }
     var showFilterSheet by remember { mutableStateOf(false) }
 
-    val pillHighlightColor = if (colors.isDark) colors.bgSurfacePressed else Color(0xFFE3E5E8)
+    val pillHighlightColor = colors.bgSurfacePressed
 
     val sortedNotebooks = remember(notebooks) {
         notebooks.sortedWith(
@@ -127,14 +129,18 @@ fun NavigationDrawerScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
-                    .padding(start = 20.dp, end = 8.dp),
+                    .padding(start = 24.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "Gemini",
                     color = colors.textPrimary,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = AppFontFamily,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.2).sp
+                    ),
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = onOpenSearch) {
@@ -142,7 +148,7 @@ fun NavigationDrawerScreen(
                         imageVector = Icons.Outlined.Search,
                         contentDescription = "搜索",
                         tint = colors.textPrimary,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(23.dp)
                     )
                 }
                 IconButton(onClick = onClose) {
@@ -157,20 +163,23 @@ fun NavigationDrawerScreen(
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 96.dp)
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 112.dp)
             ) {
                 // 笔记本 section header
                 item(key = "section_notebooks") {
                     Text(
                         text = "笔记本",
-                        color = colors.textTertiary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
+                        color = colors.textSecondary,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = AppFontFamily,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
                         modifier = Modifier.padding(
-                            start = 8.dp,
-                            end = 8.dp,
-                            top = 12.dp,
-                            bottom = 4.dp
+                            start = 12.dp,
+                            end = 12.dp,
+                            top = 14.dp,
+                            bottom = 6.dp
                         )
                     )
                 }
@@ -180,23 +189,31 @@ fun NavigationDrawerScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
-                            .clip(RoundedCornerShape(28.dp))
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(24.dp))
                             .combinedClickable(onClick = onCreateNotebook)
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = null,
-                            tint = colors.textPrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
+                        Box(
+                            modifier = Modifier.size(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ClaudePlusIcon(
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(19.dp),
+                                strokeWidth = 1.55.dp
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(16.dp))
                         Text(
                             text = "新建笔记本",
                             color = colors.textPrimary,
-                            fontSize = 16.sp,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = AppFontFamily,
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Normal
+                            ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -216,8 +233,8 @@ fun NavigationDrawerScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
-                            .clip(RoundedCornerShape(28.dp))
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(24.dp))
                             .background(rowBg)
                             .combinedClickable(
                                 onClick = { onOpenNotebook(notebook) },
@@ -229,30 +246,39 @@ fun NavigationDrawerScreen(
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.AutoStories,
-                            contentDescription = null,
-                            tint = colors.textPrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
+                        Box(
+                            modifier = Modifier.size(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            GeminiNotebookIcon(
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(16.dp))
                         Text(
                             text = notebook.title,
                             color = colors.textPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = AppFontFamily,
+                                fontSize = 15.5.sp,
+                                fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal
+                            ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                         if (notebook.pinned) {
                             Spacer(modifier = Modifier.width(8.dp))
-                            Icon(
-                                imageVector = Icons.Outlined.PushPin,
-                                contentDescription = "已固定",
-                                tint = colors.textTertiary,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Box(
+                                modifier = Modifier.size(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                GeminiPinIcon(
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -263,33 +289,34 @@ fun NavigationDrawerScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(
-                                start = 8.dp,
-                                end = 0.dp,
-                                top = 20.dp,
-                                bottom = 4.dp
+                                start = 12.dp,
+                                end = 4.dp,
+                                top = 24.dp,
+                                bottom = 6.dp
                             ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = selectedFilter.label,
                             color = if (selectedFilter == DrawerChatFilter.ALL) {
-                                colors.textTertiary
+                                colors.textSecondary
                             } else {
                                 colors.accentPrimary
                             },
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = AppFontFamily,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(
                             onClick = { showFilterSheet = true },
                             modifier = Modifier.size(40.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.FilterList,
-                                contentDescription = "筛选对话",
+                            GeminiFunnelIcon(
                                 tint = if (selectedFilter == DrawerChatFilter.ALL) {
-                                    colors.textTertiary
+                                    colors.textSecondary
                                 } else {
                                     colors.accentPrimary
                                 },
@@ -308,7 +335,10 @@ fun NavigationDrawerScreen(
                                 "当前筛选条件下暂无对话"
                             },
                             color = colors.textTertiary,
-                            fontSize = 14.sp,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = AppFontFamily,
+                                fontSize = 14.sp
+                            ),
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)
                         )
                     }
@@ -325,8 +355,8 @@ fun NavigationDrawerScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(52.dp)
-                                .clip(RoundedCornerShape(28.dp))
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(24.dp))
                                 .background(rowBg)
                                 .combinedClickable(
                                     onClick = { onSelectConversation(conversation) },
@@ -341,20 +371,26 @@ fun NavigationDrawerScreen(
                             Text(
                                 text = conversation.title.ifBlank { "新对话" },
                                 color = colors.textPrimary,
-                                fontSize = 16.sp,
-                                fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFamily = AppFontFamily,
+                                    fontSize = 15.5.sp,
+                                    fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal
+                                ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
                             if (conversation.pinned) {
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Icon(
-                                    imageVector = Icons.Outlined.PushPin,
-                                    contentDescription = "已固定",
-                                    tint = colors.textTertiary,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                                Box(
+                                    modifier = Modifier.size(24.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    GeminiPinIcon(
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -369,15 +405,16 @@ fun NavigationDrawerScreen(
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(
-                            colors.bgDrawer.copy(alpha = 0f),
-                            colors.bgDrawer.copy(alpha = 0.92f),
-                            colors.bgDrawer
+                        colorStops = arrayOf(
+                            0.0f to colors.bgDrawer.copy(alpha = 0f),
+                            0.35f to colors.bgDrawer.copy(alpha = 0.72f),
+                            0.72f to colors.bgDrawer.copy(alpha = 0.96f),
+                            1.0f to colors.bgDrawer
                         )
                     )
                 )
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .padding(start = 20.dp, end = 20.dp, top = 36.dp, bottom = 14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -388,8 +425,8 @@ fun NavigationDrawerScreen(
                 Surface(
                     onClick = onOpenSettings,
                     shape = CircleShape,
-                    color = colors.bgSurfaceElevated,
-                    shadowElevation = 4.dp,
+                    color = colors.bgFloatingPill,
+                    shadowElevation = 5.dp,
                     modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -397,17 +434,17 @@ fun NavigationDrawerScreen(
                             imageVector = Icons.Outlined.Settings,
                             contentDescription = "设置",
                             tint = colors.textPrimary,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
 
-                // Bottom-right Gemini Blue (#2B7DE9) elevated pill FAB: ✎ 对话
+                // Bottom-right accent elevated pill FAB: compose + 对话
                 Surface(
                     onClick = onNewChat,
                     shape = RoundedCornerShape(24.dp),
                     color = colors.accentFab,
-                    contentColor = Color.White,
+                    contentColor = colors.accentFg,
                     shadowElevation = 4.dp,
                     modifier = Modifier.height(48.dp)
                 ) {
@@ -415,18 +452,19 @@ fun NavigationDrawerScreen(
                         modifier = Modifier.padding(horizontal = 20.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = null,
-                            tint = Color.White,
+                        GeminiComposeIcon(
+                            tint = colors.accentFg,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "对话",
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium
+                            color = colors.accentFg,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontFamily = AppFontFamily,
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Medium
+                            )
                         )
                     }
                 }

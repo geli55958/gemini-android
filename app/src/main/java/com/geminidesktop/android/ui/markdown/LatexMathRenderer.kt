@@ -5,7 +5,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Typeface
 import android.util.LruCache
+import androidx.core.content.res.ResourcesCompat
+import com.geminidesktop.android.R
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,12 +29,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.geminidesktop.android.ui.theme.AppFontFamily
+import com.geminidesktop.android.ui.theme.CodeFontFamily
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import org.scilab.forge.jlatexmath.TeXFormula
 import ru.noties.jlatexmath.JLatexMathAndroid
@@ -84,6 +92,38 @@ object MathSelectionClipboardMapper {
 private const val BLOCK_MATH_INLINE_ID = "block_latex_math"
 
 /**
+ * Clears inherited `lineHeight` on standalone display math blocks so Compose 1.8's
+ * `LineHeightStyleSpan` cannot clamp `FontMetricsInt` below the matrix `PlaceholderSpan` height
+ * when `StaticLayout.getSelectionPath()` computes the blue selection highlight.
+ */
+internal fun resolveBlockMathTextStyle(baseStyle: TextStyle, displaySp: TextUnit): TextStyle =
+    baseStyle.copy(
+        fontSize = displaySp,
+        lineHeight = TextUnit.Unspecified,
+        textAlign = TextAlign.Center,
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
+
+/**
+ * Uses `LineHeightStyle.Mode.Minimum` for text lines containing inline LaTeX formulas so tall
+ * inline matrices/fractions expand the selection box to enclose the entire formula.
+ */
+internal fun resolveInlineMathTextStyle(baseStyle: TextStyle): TextStyle =
+    baseStyle.copy(
+        lineHeightStyle = LineHeightStyle(
+            alignment = LineHeightStyle.Alignment.Proportional,
+            trim = LineHeightStyle.Trim.None,
+            mode = LineHeightStyle.Mode.Minimum
+        )
+    )
+
+internal fun computePlaceholderSp(
+    targetPx: Float,
+    densityScale: Float,
+    fontScale: Float
+): TextUnit = (targetPx.coerceAtLeast(1f) / (densityScale * fontScale).coerceAtLeast(0.5f)).sp
+
+/**
  * Density-scaled rendered LaTeX formula bitmap stored in [LatexMathEngine]'s LRU cache.
  */
 data class RenderedLatex(
@@ -122,8 +162,9 @@ object LatexMathEngine {
     fun ensureInitialized(context: Context) {
         if (initialized.compareAndSet(false, true)) {
             runCatching {
-                JLatexMathAndroid.init(context.applicationContext)
-                registerCjkFallbackFonts()
+                val appContext = context.applicationContext
+                JLatexMathAndroid.init(appContext)
+                registerCjkFallbackFonts(appContext)
             }.onFailure {
                 // Allow retry if initialization threw unexpectedly
                 initialized.set(false)
@@ -131,8 +172,11 @@ object LatexMathEngine {
         }
     }
 
-    private fun registerCjkFallbackFonts() {
+    private fun registerCjkFallbackFonts(context: Context) {
         runCatching {
+            val bundledTypeface = runCatching {
+                ResourcesCompat.getFont(context, R.font.misans_vf)
+            }.getOrNull() ?: Typeface.DEFAULT
             val cjkBlocks = listOf(
                 Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS,
                 Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS_EXTENSION_A,
@@ -153,7 +197,7 @@ object LatexMathEngine {
                     if (paramType == String::class.java) {
                         method.invoke(null, block, "sans-serif")
                     } else if (paramType.isAssignableFrom(Typeface::class.java)) {
-                        method.invoke(null, block, Typeface.SANS_SERIF)
+                        method.invoke(null, block, bundledTypeface)
                     }
                 }
             }
@@ -271,17 +315,21 @@ fun LatexBlockCard(
         contentAlignment = Alignment.Center
     ) {
         if (rendered != null) {
+            val padPx = with(density) { 4.dp.toPx() }
             val maxMathWidthDp = minOf(maxWidth, 340.dp)
             val maxMathWidthPx = with(density) { maxMathWidthDp.toPx() }.coerceAtLeast(1f)
-            val scale = if (rendered.widthPx > maxMathWidthPx) {
-                maxMathWidthPx / rendered.widthPx.toFloat()
+            val maxContentWidthPx = (maxMathWidthPx - padPx * 2f).coerceAtLeast(1f)
+            val scale = if (rendered.widthPx > maxContentWidthPx) {
+                maxContentWidthPx / rendered.widthPx.toFloat()
             } else {
                 1f
             }
             val targetWidthPx = (rendered.widthPx * scale).coerceAtLeast(1f)
             val targetHeightPx = (rendered.heightPx * scale).coerceAtLeast(1f)
-            val widthSp = with(density) { targetWidthPx.toSp() }
-            val heightSp = with(density) { targetHeightPx.toSp() }
+            val placeholderWidthPx = targetWidthPx + padPx * 2f
+            val placeholderHeightPx = targetHeightPx + padPx * 2f
+            val widthSp = computePlaceholderSp(placeholderWidthPx, density.density, density.fontScale)
+            val heightSp = computePlaceholderSp(placeholderHeightPx, density.density, density.fontScale)
             val alternate = copySentinel?.toString()
                 ?: MathSelectionClipboardMapper.formatBlockCopyText(rawLatex)
 
@@ -299,20 +347,31 @@ fun LatexBlockCard(
                             placeholderVerticalAlign = PlaceholderVerticalAlign.Center
                         )
                     ) {
-                        Image(
-                            bitmap = rendered.bitmap,
-                            contentDescription = rawLatex,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                bitmap = rendered.bitmap,
+                                contentDescription = rawLatex,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
                 )
+            }
+            val baseBodyStyle = MaterialTheme.typography.bodyLarge
+            val blockTextStyle = remember(baseBodyStyle, displaySp) {
+                resolveBlockMathTextStyle(baseBodyStyle, displaySp)
             }
 
             Text(
                 text = annotated,
                 inlineContent = inlineContent,
-                textAlign = TextAlign.Center,
+                style = blockTextStyle,
                 modifier = Modifier.fillMaxWidth()
             )
         } else {
@@ -326,9 +385,9 @@ fun LatexBlockCard(
             Text(
                 text = fallbackText,
                 fontFamily = if (isIncomplete && rawLatex.contains("\\begin")) {
-                    FontFamily.Monospace
+                    CodeFontFamily
                 } else {
-                    FontFamily.Serif
+                    AppFontFamily
                 },
                 fontStyle = if (isIncomplete && rawLatex.contains("\\begin")) {
                     FontStyle.Normal

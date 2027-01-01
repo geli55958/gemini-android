@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
@@ -47,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.geminidesktop.android.domain.model.GlobalMemorySettings
 import com.geminidesktop.android.domain.model.MemoryCategory
 import com.geminidesktop.android.domain.model.MemoryEntry
+import com.geminidesktop.android.ui.common.ClaudePlusIcon
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import kotlin.math.roundToInt
 
@@ -195,12 +195,12 @@ fun MemorySettingsSection(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     OutlinedButton(onClick = { showAddDialog = true }) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
+                        ClaudePlusIcon(
+                            tint = colors.accentPrimary,
+                            modifier = Modifier.size(15.dp),
+                            strokeWidth = 1.45.dp
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text("添加")
                     }
                 }
@@ -363,7 +363,7 @@ private fun MemoryToggleRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleSmall,
                 color = if (enabled) colors.textPrimary else colors.textTertiary
             )
             Text(

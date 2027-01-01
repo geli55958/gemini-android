@@ -154,13 +154,13 @@ fun ProfileGeneralSection(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.35f)),
+                                    .background(colors.mediaOverlayBg),
                                 contentAlignment = Alignment.Center
                             ) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(24.dp),
                                     strokeWidth = 2.dp,
-                                    color = Color.White
+                                    color = colors.mediaOverlayFg
                                 )
                             }
                         }

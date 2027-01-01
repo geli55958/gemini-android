@@ -161,7 +161,7 @@ fun CnSearchSettingsSection(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = CnEngineDiagnostics.displayName(status.engine),
-                                style = MaterialTheme.typography.bodyLarge,
+                                style = MaterialTheme.typography.titleSmall,
                                 color = colors.textPrimary
                             )
                             Text(

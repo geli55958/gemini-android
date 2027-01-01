@@ -106,7 +106,7 @@ fun ConfirmDialog(
         },
         confirmButton = {
             if (destructive) {
-                val dangerOnColor = if (colors.isDark) Color(0xFF601410) else Color.White
+                val dangerOnColor = colors.onStatusDanger
                 Button(
                     onClick = onConfirm,
                     enabled = canConfirm,

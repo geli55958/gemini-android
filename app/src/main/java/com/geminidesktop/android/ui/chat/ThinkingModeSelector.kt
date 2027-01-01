@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
@@ -24,15 +23,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.domain.model.ThinkingMode
 import com.geminidesktop.android.ui.theme.GeminiTheme
-
-private val DisabledBgLight = Color(0xFFF6F7F9)
-private val DisabledBorderLight = Color(0xFFECEEF2)
-private val DisabledTitleLight = Color(0xFFBDC1C6)
-private val DisabledSubtitleLight = Color(0xFFC9CDD2)
-
-private val DisabledBgDark = Color(0xFF1F2022)
-private val DisabledTitleDark = Color(0xFF5A5E62)
-private val DisabledSubtitleDark = Color(0xFF474B4F)
 
 private val FirstRowModes = listOf(
     ThinkingMode.NONE,
@@ -105,22 +95,22 @@ private fun ThinkingModePill(
     val shape = RoundedCornerShape(14.dp)
 
     val bgColor = when {
-        !enabled -> if (colors.isDark) DisabledBgDark else DisabledBgLight
+        !enabled -> colors.disabledBg
         selected -> colors.bgSurfaceActive
         else -> colors.bgSurfaceTonal
     }
     val borderColor = when {
-        !enabled -> if (colors.isDark) colors.borderSubtle.copy(alpha = 0.55f) else DisabledBorderLight
+        !enabled -> colors.disabledBorder
         selected -> colors.accentPrimary.copy(alpha = 0.50f)
         else -> colors.borderDefault
     }
     val titleColor = when {
-        !enabled -> if (colors.isDark) DisabledTitleDark else DisabledTitleLight
+        !enabled -> colors.disabledTitle
         selected -> colors.accentPrimary
         else -> colors.textPrimary
     }
     val subtitleColor = when {
-        !enabled -> if (colors.isDark) DisabledSubtitleDark else DisabledSubtitleLight
+        !enabled -> colors.disabledSubtitle
         selected -> colors.accentPrimary.copy(alpha = 0.80f)
         else -> colors.textSecondary
     }

@@ -1,6 +1,7 @@
 package com.geminidesktop.android.ui.markdown
 
 import android.content.ClipData
+import android.graphics.Typeface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -38,6 +40,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.ClipboardManager
@@ -45,6 +49,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.NativeClipboard
 import androidx.compose.ui.platform.toClipEntry
@@ -61,8 +66,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.geminidesktop.android.ui.theme.GeminiColorTokens
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import org.commonmark.ext.gfm.strikethrough.Strikethrough
@@ -263,20 +270,76 @@ fun MarkdownRenderer(
         LocalClipboardManager provides proxyClipboardManager
     ) {
         SelectionContainer(modifier = modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                blocks.forEach { block ->
-                    MdBlockView(
-                        block = block,
-                        colors = colors,
-                        onCitationClick = onCitationClick,
-                        onLinkClick = handleLink,
-                        onCodePreviewClick = onCodePreviewClick
-                    )
-                }
+            MarkdownBlockColumn(
+                blocks = blocks,
+                colors = colors,
+                isInsideListItem = false,
+                onCitationClick = onCitationClick,
+                onLinkClick = handleLink,
+                onCodePreviewClick = onCodePreviewClick
+            )
+        }
+    }
+}
+
+/**
+ * Computes editorial "tight-inside, airy-outside" vertical spacing between consecutive Markdown
+ * blocks (Claude / Gemini typography rhythm):
+ * - Before H2/H3 subheadings: 22.dp (H1: 24.dp, H4+: 18.dp, consecutive headings: 12.dp)
+ * - After any heading: 10.dp (14.dp if followed by display math)
+ * - Above / below display math blocks: 14.dp
+ * - Between normal paragraphs: 13.dp
+ * - Paragraph -> list lead-in: 10.dp; List -> paragraph: 14.dp
+ */
+internal fun computeBlockSpacingDp(previous: MdBlock, current: MdBlock): Dp = when {
+    current is MdBlock.Heading -> when {
+        previous is MdBlock.Heading -> 12.dp
+        current.level == 1 -> 24.dp
+        current.level in 2..3 -> 22.dp
+        else -> 18.dp
+    }
+    previous is MdBlock.Heading -> if (current is MdBlock.MathBlock) 14.dp else 10.dp
+    previous is MdBlock.MathBlock || current is MdBlock.MathBlock -> 14.dp
+    previous is MdBlock.Paragraph && current is MdBlock.Paragraph -> 13.dp
+    previous is MdBlock.Paragraph && (current is MdBlock.BulletList || current is MdBlock.OrderedList) -> 10.dp
+    (previous is MdBlock.BulletList || previous is MdBlock.OrderedList) && current is MdBlock.Paragraph -> 14.dp
+    else -> 12.dp
+}
+
+/**
+ * Tightens list-item paragraph line height to `1.52x` of body font size so multi-line items read
+ * as cohesive units while `10.dp` inter-item spacing clearly separates adjacent points.
+ */
+internal fun resolveListItemTextStyle(baseStyle: TextStyle): TextStyle {
+    val fontSize = baseStyle.fontSize
+    val tightLineHeight = if (fontSize.isSp) (fontSize.value * 1.52f).sp else baseStyle.lineHeight
+    return baseStyle.copy(lineHeight = tightLineHeight)
+}
+
+@Composable
+private fun MarkdownBlockColumn(
+    blocks: List<MdBlock>,
+    colors: GeminiColorTokens,
+    isInsideListItem: Boolean,
+    onCitationClick: ((Int) -> Unit)?,
+    onLinkClick: (String) -> Unit,
+    onCodePreviewClick: ((code: String, language: String) -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        blocks.forEachIndexed { index, block ->
+            if (index > 0) {
+                val gap = computeBlockSpacingDp(blocks[index - 1], block)
+                Spacer(modifier = Modifier.height(gap))
             }
+            MdBlockView(
+                block = block,
+                colors = colors,
+                isInsideListItem = isInsideListItem,
+                onCitationClick = onCitationClick,
+                onLinkClick = onLinkClick,
+                onCodePreviewClick = onCodePreviewClick
+            )
         }
     }
 }
@@ -302,6 +365,7 @@ private fun rewriteClipEntryIfNeeded(
 private fun MdBlockView(
     block: MdBlock,
     colors: GeminiColorTokens,
+    isInsideListItem: Boolean = false,
     onCitationClick: ((Int) -> Unit)?,
     onLinkClick: (String) -> Unit,
     onCodePreviewClick: ((code: String, language: String) -> Unit)?
@@ -314,13 +378,21 @@ private fun MdBlockView(
             onLinkClick = onLinkClick
         )
 
-        is MdBlock.Paragraph -> RichInlineText(
-            inlines = block.inlines,
-            style = MaterialTheme.typography.bodyLarge.copy(color = colors.textPrimary),
-            colors = colors,
-            onCitationClick = onCitationClick,
-            onLinkClick = onLinkClick
-        )
+        is MdBlock.Paragraph -> {
+            val baseStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.textPrimary)
+            val paragraphStyle = if (isInsideListItem) {
+                resolveListItemTextStyle(baseStyle)
+            } else {
+                baseStyle
+            }
+            RichInlineText(
+                inlines = block.inlines,
+                style = paragraphStyle,
+                colors = colors,
+                onCitationClick = onCitationClick,
+                onLinkClick = onLinkClick
+            )
+        }
 
         is MdBlock.MathBlock -> {
             val sentinelRegistry = LocalMathSentinelRegistry.current
@@ -424,8 +496,7 @@ private fun HeadingBlockView(
         style = style,
         colors = colors,
         onCitationClick = onCitationClick,
-        onLinkClick = onLinkClick,
-        modifier = Modifier.padding(top = if (block.level <= 2) 8.dp else 4.dp)
+        onLinkClick = onLinkClick
     )
 }
 
@@ -453,10 +524,12 @@ private fun QuoteBlockView(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(vertical = 2.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(vertical = 2.dp)
         ) {
-            children.forEach { child ->
+            children.forEachIndexed { index, child ->
+                if (index > 0) {
+                    Spacer(modifier = Modifier.height(computeBlockSpacingDp(children[index - 1], child)))
+                }
                 if (child is MdBlock.Paragraph) {
                     RichInlineText(
                         inlines = child.inlines,
@@ -469,6 +542,7 @@ private fun QuoteBlockView(
                     MdBlockView(
                         block = child,
                         colors = colors,
+                        isInsideListItem = false,
                         onCitationClick = onCitationClick,
                         onLinkClick = onLinkClick,
                         onCodePreviewClick = onCodePreviewClick
@@ -476,6 +550,45 @@ private fun QuoteBlockView(
                 }
             }
         }
+    }
+}
+
+/**
+ * Provides a synthetic [FirstBaseline] alignment line on a list bullet/checkbox so Compose's
+ * `Row` pins the indicator's vertical center strictly to the first text line's optical vertical
+ * center (`firstLineBaseline - midlineAboveBaselinePx`), regardless of line wrapping or inline
+ * LaTeX height expansion.
+ */
+private fun Modifier.firstLineCenterBaseline(midlineAboveBaselinePx: Float): Modifier =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val baselineOffset = (placeable.height / 2f + midlineAboveBaselinePx).roundToInt()
+        layout(
+            width = placeable.width,
+            height = placeable.height,
+            alignmentLines = mapOf(FirstBaseline to baselineOffset)
+        ) {
+            placeable.placeRelative(0, 0)
+        }
+    }
+
+@Composable
+private fun rememberTextMidlineAboveBaselinePx(style: TextStyle): Float {
+    val density = LocalDensity.current
+    val fontFamilyResolver = LocalFontFamilyResolver.current
+    val fontSizeSp = if (style.fontSize.isSp) style.fontSize else 16.sp
+    val fontSizePx = with(density) { fontSizeSp.toPx() }
+    val resolvedTypeface = remember(fontFamilyResolver, style.fontFamily, style.fontWeight, style.fontStyle) {
+        runCatching {
+            fontFamilyResolver.resolve(
+                fontFamily = style.fontFamily,
+                fontWeight = style.fontWeight ?: FontWeight.Normal,
+                fontStyle = style.fontStyle ?: FontStyle.Normal
+            ).value as? Typeface
+        }.getOrNull()
+    }
+    return remember(resolvedTypeface, fontSizePx) {
+        measureTextMidlineAboveBaselinePx(resolvedTypeface, fontSizePx)
     }
 }
 
@@ -487,11 +600,20 @@ private fun BulletListView(
     onLinkClick: (String) -> Unit,
     onCodePreviewClick: ((code: String, language: String) -> Unit)?
 ) {
+    val listBodyStyle = resolveListItemTextStyle(
+        MaterialTheme.typography.bodyLarge.copy(color = colors.textPrimary)
+    )
+    val midlineAboveBaselinePx = rememberTextMidlineAboveBaselinePx(listBodyStyle)
+    val bulletColor = colors.textPrimary.copy(alpha = 0.85f)
+
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         items.forEach { item ->
+            val alignToFirstBaseline = item.children.firstOrNull().let {
+                it is MdBlock.Paragraph || it is MdBlock.Heading
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top
@@ -502,33 +624,48 @@ private fun BulletListView(
                         contentDescription = if (item.checked) "已完成" else "未完成",
                         tint = if (item.checked) colors.accentPrimary else colors.textTertiary,
                         modifier = Modifier
-                            .padding(top = 4.dp, end = 8.dp)
+                            .padding(start = 2.dp, end = 8.dp)
+                            .then(
+                                if (alignToFirstBaseline) {
+                                    Modifier
+                                        .firstLineCenterBaseline(midlineAboveBaselinePx)
+                                        .alignBy(FirstBaseline)
+                                } else {
+                                    Modifier.padding(top = 3.dp)
+                                }
+                            )
                             .size(18.dp)
                     )
                 } else {
-                    Text(
-                        text = "•",
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            color = colors.textSecondary,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        modifier = Modifier.width(20.dp)
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 4.dp)
+                            .then(
+                                if (alignToFirstBaseline) {
+                                    Modifier
+                                        .firstLineCenterBaseline(midlineAboveBaselinePx)
+                                        .alignBy(FirstBaseline)
+                                } else {
+                                    Modifier.padding(top = 9.dp)
+                                }
+                            )
+                            .size(4.8.dp)
+                            .clip(CircleShape)
+                            .background(bulletColor)
                     )
+                    Spacer(modifier = Modifier.width(10.dp))
                 }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    item.children.forEach { child ->
-                        MdBlockView(
-                            block = child,
-                            colors = colors,
-                            onCitationClick = onCitationClick,
-                            onLinkClick = onLinkClick,
-                            onCodePreviewClick = onCodePreviewClick
-                        )
-                    }
-                }
+                MarkdownBlockColumn(
+                    blocks = item.children,
+                    colors = colors,
+                    isInsideListItem = true,
+                    onCitationClick = onCitationClick,
+                    onLinkClick = onLinkClick,
+                    onCodePreviewClick = onCodePreviewClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(if (alignToFirstBaseline) Modifier.alignBy(FirstBaseline) else Modifier)
+                )
             }
         }
     }
@@ -543,40 +680,45 @@ private fun OrderedListView(
     onLinkClick: (String) -> Unit,
     onCodePreviewClick: ((code: String, language: String) -> Unit)?
 ) {
+    val markerStyle = resolveListItemTextStyle(
+        MaterialTheme.typography.bodyLarge.copy(
+            color = colors.textSecondary,
+            fontWeight = FontWeight.Medium
+        )
+    )
+
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         items.forEachIndexed { idx, item ->
             val number = startNumber + idx
+            val alignToFirstBaseline = item.children.firstOrNull().let {
+                it is MdBlock.Paragraph || it is MdBlock.Heading
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top
             ) {
                 Text(
                     text = "$number.",
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        color = colors.textSecondary,
-                        fontWeight = FontWeight.Medium
-                    ),
+                    style = markerStyle,
                     modifier = Modifier
-                        .widthIn(min = 24.dp)
-                        .padding(end = 6.dp)
+                        .padding(start = 2.dp, end = 6.dp)
+                        .widthIn(min = 20.dp)
+                        .then(if (alignToFirstBaseline) Modifier.alignBy(FirstBaseline) else Modifier)
                 )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    item.children.forEach { child ->
-                        MdBlockView(
-                            block = child,
-                            colors = colors,
-                            onCitationClick = onCitationClick,
-                            onLinkClick = onLinkClick,
-                            onCodePreviewClick = onCodePreviewClick
-                        )
-                    }
-                }
+                MarkdownBlockColumn(
+                    blocks = item.children,
+                    colors = colors,
+                    isInsideListItem = true,
+                    onCitationClick = onCitationClick,
+                    onLinkClick = onLinkClick,
+                    onCodePreviewClick = onCodePreviewClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(if (alignToFirstBaseline) Modifier.alignBy(FirstBaseline) else Modifier)
+                )
             }
         }
     }
@@ -690,6 +832,7 @@ private fun RichInlineText(
     val codeFontFamily = GeminiTheme.codeFontFamily
     val fontSizeSp = if (style.fontSize.isSp) style.fontSize else 16.sp
     val fontSizePx = with(density) { fontSizeSp.toPx() }
+    val textMidlineAboveBaselinePx = rememberTextMidlineAboveBaselinePx(style)
     val colorArgb = (if (style.color != androidx.compose.ui.graphics.Color.Unspecified) style.color else colors.textPrimary).toArgb()
 
     val (annotated, inlineContent) = remember(
@@ -700,6 +843,7 @@ private fun RichInlineText(
         onCitationClick,
         onLinkClick,
         fontSizePx,
+        textMidlineAboveBaselinePx,
         colorArgb,
         density.density,
         density.fontScale,
@@ -720,7 +864,8 @@ private fun RichInlineText(
                         fontSizePx = fontSizePx,
                         colorArgb = colorArgb,
                         densityScale = density.density,
-                        fontScale = density.fontScale
+                        fontScale = density.fontScale,
+                        textMidlineAboveBaselinePx = textMidlineAboveBaselinePx
                     )
                     if (content != null) {
                         inlineMap[seg.id] = content
@@ -1029,7 +1174,20 @@ private fun trimEdgeLineBreaks(inlines: List<MdInline>): List<MdInline> {
     while (end > start && (inlines[end - 1] is MdInline.LineBreak || (inlines[end - 1] is MdInline.Text && (inlines[end - 1] as MdInline.Text).value.isBlank()))) {
         end--
     }
-    return if (start >= end) emptyList() else inlines.subList(start, end).toList()
+    if (start >= end) return emptyList()
+    val slice = inlines.subList(start, end).toMutableList()
+    val first = slice.first()
+    if (first is MdInline.Text) {
+        val trimmed = first.value.trimStart(' ', '\t')
+        if (trimmed.isEmpty()) slice.removeAt(0) else slice[0] = MdInline.Text(trimmed)
+    }
+    if (slice.isEmpty()) return emptyList()
+    val last = slice.last()
+    if (last is MdInline.Text) {
+        val trimmed = last.value.trimEnd(' ', '\t')
+        if (trimmed.isEmpty()) slice.removeAt(slice.lastIndex) else slice[slice.lastIndex] = MdInline.Text(trimmed)
+    }
+    return slice
 }
 
 private fun convertListItems(
@@ -1168,7 +1326,74 @@ private fun convertInlineChildren(
         }
         child = child.next
     }
-    return out
+    return normalizeCjkPunctuationSpacing(out)
+}
+
+private val FULLWIDTH_COLON_TRAILING_SPACE_REGEX = Regex("""：[ \t]+""")
+
+/**
+ * Eliminates excess ASCII spaces/tabs immediately after a full-width Chinese colon (`：`, U+FF1A),
+ * both inside plain text (`方阵： 文本`) and across styled boundaries (`**方阵：** 文本`).
+ * Full-width CJK colons already carry built-in half-em trailing whitespace in their glyph metrics;
+ * leaving an extra space creates a jarring visual gap. Half-width ASCII `:` and inline `Code`
+ * spans are left untouched.
+ */
+internal fun normalizeCjkPunctuationSpacing(inlines: List<MdInline>): List<MdInline> {
+    if (inlines.isEmpty()) return inlines
+    val normalized = ArrayList<MdInline>(inlines.size)
+    var prevEndsWithFullwidthColon = false
+
+    for (node in inlines) {
+        when (node) {
+            is MdInline.Text -> {
+                var value = FULLWIDTH_COLON_TRAILING_SPACE_REGEX.replace(node.value, "：")
+                if (prevEndsWithFullwidthColon) {
+                    value = value.trimStart(' ', '\t')
+                }
+                if (value.isNotEmpty()) {
+                    normalized.add(MdInline.Text(value))
+                    prevEndsWithFullwidthColon = value.endsWith('：')
+                }
+            }
+            is MdInline.Bold -> {
+                val children = normalizeCjkPunctuationSpacing(node.children)
+                normalized.add(MdInline.Bold(children))
+                prevEndsWithFullwidthColon = endsWithFullwidthColon(children)
+            }
+            is MdInline.Italic -> {
+                val children = normalizeCjkPunctuationSpacing(node.children)
+                normalized.add(MdInline.Italic(children))
+                prevEndsWithFullwidthColon = endsWithFullwidthColon(children)
+            }
+            is MdInline.Strikethrough -> {
+                val children = normalizeCjkPunctuationSpacing(node.children)
+                normalized.add(MdInline.Strikethrough(children))
+                prevEndsWithFullwidthColon = endsWithFullwidthColon(children)
+            }
+            is MdInline.Link -> {
+                val children = normalizeCjkPunctuationSpacing(node.children)
+                normalized.add(MdInline.Link(node.url, children))
+                prevEndsWithFullwidthColon = endsWithFullwidthColon(children)
+            }
+            else -> {
+                normalized.add(node)
+                prevEndsWithFullwidthColon = false
+            }
+        }
+    }
+    return normalized
+}
+
+private fun endsWithFullwidthColon(inlines: List<MdInline>): Boolean {
+    val last = inlines.lastOrNull() ?: return false
+    return when (last) {
+        is MdInline.Text -> last.value.endsWith('：')
+        is MdInline.Bold -> endsWithFullwidthColon(last.children)
+        is MdInline.Italic -> endsWithFullwidthColon(last.children)
+        is MdInline.Strikethrough -> endsWithFullwidthColon(last.children)
+        is MdInline.Link -> endsWithFullwidthColon(last.children)
+        else -> false
+    }
 }
 
 private fun splitTextForTokensAndCitations(

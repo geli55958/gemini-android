@@ -51,6 +51,15 @@ object MarkdownMathPreprocessor {
         "pmatrix", "bmatrix", "vmatrix", "Bmatrix", "Vmatrix"
     )
 
+    private val MULTILINE_PROMOTE_ENVIRONMENTS = setOf(
+        "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix",
+        "cases", "dcases", "rcases",
+        "aligned", "align", "align*",
+        "gathered", "gather", "gather*",
+        "array", "eqnarray", "eqnarray*",
+        "split", "multline", "multline*"
+    )
+
     private val BEGIN_ENV_REGEX = Regex("""\\begin\{([A-Za-z]+\*?)\}""")
     private val BLOCKQUOTE_PREFIX_REGEX = Regex("""^(?:\s{0,3}>\s?)+""")
     private val LIST_ITEM_PREFIX_REGEX = Regex("""^(\s*(?:[-*+]|\d+[.)])\s+)""")
@@ -339,7 +348,11 @@ object MarkdownMathPreprocessor {
                 if (closeIdx != -1) {
                     val raw = src.substring(i + 2, closeIdx)
                     if (raw.isNotBlank()) {
-                        val seg = nextInlineSegment(raw)
+                        val seg = if (shouldPromoteInlineToDisplayMath(raw)) {
+                            nextBlockSegment(raw, incomplete = false)
+                        } else {
+                            nextInlineSegment(raw)
+                        }
                         out.append(seg.id)
                         atLineStart = false
                         i = closeIdx + 2
@@ -348,15 +361,24 @@ object MarkdownMathPreprocessor {
                 }
             }
 
-            // 6. Inline math $ ... $ (with currency guard)
+            // 6. Inline math $ ... $ (with currency guard, plus spaced-delimiter support for tall environments)
             if (c == '$' && !isEscaped(src, i) && (i + 1 >= n || src[i + 1] != '$')) {
                 val nextCh = src.getOrNull(i + 1)
-                if (nextCh != null && !nextCh.isWhitespace()) {
+                if (nextCh != null) {
                     val closeIdx = findClosingInlineDollar(src, i + 1)
                     if (closeIdx != -1) {
                         val raw = src.substring(i + 1, closeIdx)
-                        if (raw.isNotEmpty() && !raw.last().isWhitespace() && !looksLikeCurrency(raw, src.getOrNull(closeIdx + 1))) {
-                            val seg = nextInlineSegment(raw)
+                        val trimmedRaw = raw.trim()
+                        val hasTightDelims = !nextCh.isWhitespace() && raw.isNotEmpty() && !raw.last().isWhitespace()
+                        val isExplicitSpacedEnv = !hasTightDelims &&
+                            trimmedRaw.contains("\\begin{") &&
+                            shouldPromoteInlineToDisplayMath(trimmedRaw)
+                        if ((hasTightDelims && !looksLikeCurrency(raw, src.getOrNull(closeIdx + 1))) || isExplicitSpacedEnv) {
+                            val seg = if (shouldPromoteInlineToDisplayMath(trimmedRaw)) {
+                                nextBlockSegment(trimmedRaw, incomplete = false)
+                            } else {
+                                nextInlineSegment(trimmedRaw)
+                            }
                             out.append(seg.id)
                             atLineStart = false
                             i = closeIdx + 1
@@ -384,6 +406,72 @@ object MarkdownMathPreprocessor {
             markdown = out.toString(),
             segments = segments
         )
+    }
+
+    /**
+     * Detects inline LaTeX formulas that contain 2+ rows (e.g. `\begin{bmatrix} 1 \\ 2 \end{bmatrix}`,
+     * `pmatrix`, `cases`, `aligned`, `array`, or 3+ row `smallmatrix`) which would exceed 2.0x body
+     * line height and tear paragraph rhythm if rendered inline.
+     *
+     * Single-row matrices/vectors (no non-trailing `\\`) stay inline.
+     */
+    fun shouldPromoteInlineToDisplayMath(rawLatex: String): Boolean {
+        val trimmed = rawLatex.trim()
+        if (trimmed.isEmpty() || !trimmed.contains("\\\\")) return false
+
+        var searchFrom = 0
+        var matchedKnownEnv = false
+        while (searchFrom < trimmed.length) {
+            val match = BEGIN_ENV_REGEX.find(trimmed, searchFrom) ?: break
+            val envName = match.groupValues[1]
+            val bodyStart = match.range.last + 1
+            val endIdx = findMatchingEnvEnd(trimmed, bodyStart, envName)
+            val body = if (endIdx != -1) trimmed.substring(bodyStart, endIdx) else trimmed.substring(bodyStart)
+            if (envName in MULTILINE_PROMOTE_ENVIRONMENTS) {
+                matchedKnownEnv = true
+                if (countNonEmptyLatexRows(body) >= 2) return true
+            } else if (envName == "smallmatrix") {
+                matchedKnownEnv = true
+                if (countNonEmptyLatexRows(body) >= 3) return true
+            }
+            searchFrom = if (endIdx != -1) endIdx + "\\end{$envName}".length else bodyStart
+        }
+
+        // Bare multi-line break `\\` outside environments (e.g. `a = 1 \\ b = 2`)
+        if (!matchedKnownEnv && countNonEmptyLatexRows(trimmed) >= 2) {
+            return true
+        }
+        return false
+    }
+
+    private fun countNonEmptyLatexRows(body: String): Int {
+        var rows = 0
+        var currentHasContent = false
+        var i = 0
+        val n = body.length
+        while (i < n) {
+            if (body[i] == '\\' && i + 1 < n && body[i + 1] == '\\') {
+                if (currentHasContent) {
+                    rows++
+                    currentHasContent = false
+                }
+                i += 2
+                // Skip optional starred form `\\*` and optional row spacing `[4pt]`
+                if (i < n && body[i] == '*') i++
+                while (i < n && body[i].isWhitespace()) i++
+                if (i < n && body[i] == '[') {
+                    val closeBracket = body.indexOf(']', i + 1)
+                    if (closeBracket != -1) i = closeBracket + 1
+                }
+                continue
+            }
+            if (!body[i].isWhitespace()) {
+                currentHasContent = true
+            }
+            i++
+        }
+        if (currentHasContent) rows++
+        return rows
     }
 
     /**

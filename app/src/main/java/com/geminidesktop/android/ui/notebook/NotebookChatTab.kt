@@ -158,8 +158,8 @@ fun NotebookChatTab(
                     onRetryError = onRetryError,
                     onOpenSettings = onOpenSettings,
                     contentPadding = PaddingValues(
-                        top = 12.dp,
-                        bottom = floatingComposerHeightDp + 16.dp
+                        top = 16.dp,
+                        bottom = floatingComposerHeightDp + 24.dp
                     ),
                     markdownContent = { text ->
                         MarkdownRenderer(
@@ -170,23 +170,55 @@ fun NotebookChatTab(
                 )
             }
 
-            // Soft bottom fade scrim behind floating composer
+            // Soft top edge fade scrim
             if (messages.isNotEmpty()) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
+                        .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .height(78.dp)
+                        .height(14.dp)
                         .background(
                             Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0.0f to Color.Transparent,
-                                    0.55f to colors.bgCanvas.copy(alpha = 0.72f),
-                                    1.0f to colors.bgCanvas.copy(alpha = 0.96f)
+                                    0.0f to colors.bgCanvas,
+                                    0.45f to colors.bgCanvas.copy(alpha = 0.72f),
+                                    1.0f to Color.Transparent
                                 )
                             )
                         )
                 )
+            }
+
+            // Complete bottom fade scrim + solid backing behind and below floating composer
+            if (messages.isNotEmpty()) {
+                val solidBackingHeightDp = (floatingComposerHeightDp - 20.dp).coerceAtLeast(48.dp)
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to Color.Transparent,
+                                        0.42f to colors.bgCanvas.copy(alpha = 0.48f),
+                                        0.80f to colors.bgCanvas.copy(alpha = 0.90f),
+                                        1.0f to colors.bgCanvas
+                                    )
+                                )
+                            )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(solidBackingHeightDp)
+                            .background(colors.bgCanvas)
+                    )
+                }
             }
 
             FloatingComposer(

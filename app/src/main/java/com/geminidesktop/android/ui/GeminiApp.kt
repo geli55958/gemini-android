@@ -15,10 +15,14 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -577,8 +581,11 @@ fun GeminiApp(
                         val isEmptyHome = uiState.activeConversation == null || activeMessages.isEmpty()
                         val chatListState = rememberLazyListState()
                         val density = LocalDensity.current
-                        var floatingBottomHeightPx by remember { mutableIntStateOf(0) }
-                        val floatingBottomHeightDp = with(density) { floatingBottomHeightPx.toDp() }
+                        var composerOnlyHeightPx by remember { mutableIntStateOf(0) }
+                        val composerOnlyHeightDp = with(density) { composerOnlyHeightPx.toDp() }
+                        val navBarBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                        val imeBottomDp = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+                        val bottomInsetDp = maxOf(navBarBottomDp, imeBottomDp)
                         val showScrollToBottom by remember(chatListState, activeMessages.size, isEmptyHome) {
                             derivedStateOf {
                                 !isEmptyHome && activeMessages.isNotEmpty() && chatListState.canScrollForward
@@ -694,8 +701,8 @@ fun GeminiApp(
                                             listState = chatListState,
                                             showBuiltInScrollToBottomFab = false,
                                             contentPadding = PaddingValues(
-                                                top = 18.dp,
-                                                bottom = floatingBottomHeightDp + 16.dp
+                                                top = 20.dp,
+                                                bottom = composerOnlyHeightDp + bottomInsetDp + 28.dp
                                             ),
                                             markdownContent = { text ->
                                                 MarkdownRenderer(
@@ -708,35 +715,65 @@ fun GeminiApp(
                                         )
                                     }
 
-                                    // Layer 1: Soft bottom fade scrim ONLY behind the composer (no hard rectangle)
+                                    // Layer 1a: Soft top edge fade scrim so scrolled text never hard-clips at the rounded sheet top
                                     if (!isEmptyHome) {
                                         Box(
                                             modifier = Modifier
-                                                .align(Alignment.BottomCenter)
+                                                .align(Alignment.TopCenter)
                                                 .fillMaxWidth()
-                                                .height(88.dp)
+                                                .height(16.dp)
                                                 .background(
                                                     Brush.verticalGradient(
                                                         colorStops = arrayOf(
-                                                            0.0f to Color.Transparent,
-                                                            0.52f to colors.bgCanvas.copy(alpha = 0.78f),
-                                                            1.0f to colors.bgCanvas
+                                                            0.0f to colors.bgCanvas,
+                                                            0.45f to colors.bgCanvas.copy(alpha = 0.72f),
+                                                            1.0f to Color.Transparent
                                                         )
                                                     )
                                                 )
                                         )
                                     }
 
-                                    // Layer 2: Truly transparent floating utility row + elevated composer pill
+                                    // Layer 1b: Seamless bottom fade scrim + solid backing reaching all the way to the gesture bar
+                                    if (!isEmptyHome) {
+                                        val solidBackingHeightDp =
+                                            (composerOnlyHeightDp + bottomInsetDp - 20.dp).coerceAtLeast(48.dp)
+                                        Column(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomCenter)
+                                                .fillMaxWidth()
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(48.dp)
+                                                    .background(
+                                                        Brush.verticalGradient(
+                                                            colorStops = arrayOf(
+                                                                0.0f to Color.Transparent,
+                                                                0.40f to colors.bgCanvas.copy(alpha = 0.45f),
+                                                                0.78f to colors.bgCanvas.copy(alpha = 0.90f),
+                                                                1.0f to colors.bgCanvas
+                                                            )
+                                                        )
+                                                    )
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(solidBackingHeightDp)
+                                                    .background(colors.bgCanvas)
+                                            )
+                                        }
+                                    }
+
+                                    // Layer 2: Floating scroll-to-bottom pill above scrim + elevated composer pill
                                     Column(
                                         modifier = Modifier
                                             .align(Alignment.BottomCenter)
                                             .fillMaxWidth()
                                             .navigationBarsPadding()
                                             .imePadding()
-                                            .onSizeChanged { size ->
-                                                floatingBottomHeightPx = size.height
-                                            }
                                     ) {
                                         Box(
                                             modifier = Modifier.fillMaxWidth(),
@@ -751,7 +788,7 @@ fun GeminiApp(
                                                         chatListState.animateScrollToItem(lastIndex)
                                                     }
                                                 },
-                                                bottomPadding = 10.dp
+                                                bottomPadding = 16.dp
                                             )
                                         }
 
@@ -776,6 +813,9 @@ fun GeminiApp(
                                             },
                                             sendOnEnter = uiState.settings.generation.sendOnEnter,
                                             applyInsets = false,
+                                            modifier = Modifier.onSizeChanged { size ->
+                                                composerOnlyHeightPx = size.height
+                                            },
                                             attachmentStrip = if (uiState.pendingAttachments.isNotEmpty()) {
                                                 {
                                                     AttachmentChipStrip(

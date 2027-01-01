@@ -4,17 +4,21 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.ui.markdown.MarkdownMathPreprocessor
 import com.geminidesktop.android.ui.markdown.MathSelectionClipboardMapper
 import com.geminidesktop.android.ui.markdown.MdBlock
 import com.geminidesktop.android.ui.markdown.MdInline
 import com.geminidesktop.android.ui.markdown.MdTableAlignment
+import com.geminidesktop.android.ui.markdown.computeBlockSpacingDp
+import com.geminidesktop.android.ui.markdown.computeInlineBaselineLayout
 import com.geminidesktop.android.ui.markdown.computePlaceholderSp
 import com.geminidesktop.android.ui.markdown.formatLatexToUnicode
 import com.geminidesktop.android.ui.markdown.parseMarkdownDocument
 import com.geminidesktop.android.ui.markdown.resolveBlockMathTextStyle
 import com.geminidesktop.android.ui.markdown.resolveInlineMathTextStyle
+import com.geminidesktop.android.ui.markdown.resolveListItemTextStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -300,5 +304,141 @@ class MarkdownMathPreprocessorTest {
         assertEquals(100f / (2.75f * 1.0f), computePlaceholderSp(100f, 2.75f, 1.0f).value, 0.001f)
         assertEquals(100f / (2.75f * 1.15f), computePlaceholderSp(100f, 2.75f, 1.15f).value, 0.001f)
         assertEquals(100f / (3.0f * 1.3f), computePlaceholderSp(100f, 3.0f, 1.3f).value, 0.001f)
+    }
+
+    @Test
+    fun inlineBaselineLayout_locksTeXBaselineAcrossSubscriptSuperscriptPlainAndFraction() {
+        val lineBaseline = 100f
+        val textMidlineAboveBaseline = 16.5f // e.g. -(ascent=-45 + descent=12)/2
+        val padH = 6f
+        val padV = 1.5f
+
+        data class FormulaSample(val name: String, val width: Float, val ascent: Float, val descent: Float)
+        val samples = listOf(
+            FormulaSample("plain A", 28f, 35f, 0f),
+            FormulaSample("subscript a_ij", 36f, 22f, 15f),
+            FormulaSample("superscript A^-1", 44f, 45f, 0f),
+            FormulaSample("mixed x^T A x > 0", 120f, 45f, 2f),
+            FormulaSample("inline frac", 24f, 37f, 18f)
+        )
+
+        for (sample in samples) {
+            val layout = computeInlineBaselineLayout(
+                rawWidthPx = sample.width,
+                rawAscentPx = sample.ascent,
+                rawDescentPx = sample.descent,
+                textMidlineAboveBaselinePx = textMidlineAboveBaseline,
+                horizontalPadPx = padH,
+                verticalPadPx = padV
+            )
+            // Compose TextCenter places totalHeight / 2 at (lineBaseline - textMidlineAboveBaseline)
+            val placeholderTop = (lineBaseline - textMidlineAboveBaseline) - layout.totalHeightPx / 2f
+            val landedBaseline = placeholderTop + layout.baselineFromTopPx
+            assertEquals(
+                "TeX baseline must lock to line baseline for ${sample.name}",
+                lineBaseline,
+                landedBaseline,
+                0.001f
+            )
+            assertEquals(
+                "TeX icon draw offset + raw ascent must equal baselineFromTopPx for ${sample.name}",
+                layout.baselineFromTopPx,
+                layout.drawOffsetYPx + sample.ascent,
+                0.001f
+            )
+            assertEquals(sample.width + padH * 2f, layout.totalWidthPx, 0.001f)
+        }
+
+        // Verify subscript-heavy formula gets top transparent padding while superscript-heavy gets bottom padding
+        val subLayout = computeInlineBaselineLayout(36f, 22f, 15f, textMidlineAboveBaseline, padH, padV)
+        assertTrue("Subscript formula should pad top to prevent floating upward", subLayout.drawOffsetYPx > padV + 10f)
+
+        val supLayout = computeInlineBaselineLayout(44f, 45f, 0f, textMidlineAboveBaseline, padH, padV)
+        val supBelow = supLayout.totalHeightPx - supLayout.baselineFromTopPx
+        assertTrue("Superscript formula should pad bottom to prevent sinking downward", supBelow > padV + 5f)
+    }
+
+    @Test
+    fun tallInlineMultiRowMatrix_autoPromotesToDisplayMathWithoutBreakingLists() {
+        val sample = listOf(
+            "- **行向量**：如 ${d}\\begin{bmatrix} 1 & 2 & 3 \\end{bmatrix}${d} 保持行内。",
+            "- **列向量**：如 ${d} \\begin{bmatrix} 1 \\\\ 2 \\\\ 3 \\end{bmatrix} ${d} 只有一列。",
+            "- **分段函数**：如 \\(\\begin{cases} x & x \\ge 0 \\\\ -x & x < 0 \\end{cases}\\) 定义如下。"
+        ).joinToString("\n")
+
+        val blocks = parseMarkdownDocument(sample)
+        val bulletList = blocks.filterIsInstance<MdBlock.BulletList>().single()
+        assertEquals("Promoting inline matrices must not shatter the bullet list", 3, bulletList.items.size)
+
+        // Item 1: single-row matrix stays inline
+        val item1Blocks = bulletList.items[0].children
+        assertEquals(1, item1Blocks.size)
+        val item1Para = item1Blocks[0] as MdBlock.Paragraph
+        assertTrue(item1Para.inlines.any { it is MdInline.InlineMath })
+
+        // Item 2: 3-row column vector auto-promoted to centered MathBlock inside the list item
+        val item2Blocks = bulletList.items[1].children
+        val item2Math = item2Blocks.filterIsInstance<MdBlock.MathBlock>().single()
+        assertTrue(item2Math.rawLatex.contains("""\begin{bmatrix}"""))
+        assertTrue(item2Math.rawLatex.contains("""\\"""))
+
+        // Item 3: 2-row cases auto-promoted to centered MathBlock inside the list item
+        val item3Math = bulletList.items[2].children.filterIsInstance<MdBlock.MathBlock>().single()
+        assertTrue(item3Math.rawLatex.contains("""\begin{cases}"""))
+
+        // Direct unit checks on shouldPromoteInlineToDisplayMath
+        assertFalse(MarkdownMathPreprocessor.shouldPromoteInlineToDisplayMath("""\begin{bmatrix} 1 & 2 & 3 \end{bmatrix}"""))
+        assertFalse(MarkdownMathPreprocessor.shouldPromoteInlineToDisplayMath("""\begin{smallmatrix} 1 & 2 \\ 3 & 4 \end{smallmatrix}"""))
+        assertTrue(MarkdownMathPreprocessor.shouldPromoteInlineToDisplayMath("""\begin{smallmatrix} 1 \\ 2 \\ 3 \end{smallmatrix}"""))
+        assertTrue(MarkdownMathPreprocessor.shouldPromoteInlineToDisplayMath("""\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}"""))
+    }
+
+    @Test
+    fun cjkFullwidthColonSpacing_collapsesExtraSpaceAcrossBoldAndPlainText() {
+        val sample = listOf(
+            "- **方阵：** 行数等于列数的矩阵。",
+            "- **对角矩阵**：   主对角线外全为零。",
+            "- Note: keep ASCII colon space and `方阵： 代码内保留`."
+        ).joinToString("\n")
+
+        val blocks = parseMarkdownDocument(sample)
+        val list = blocks.filterIsInstance<MdBlock.BulletList>().single()
+
+        val item1Para = list.items[0].children.single() as MdBlock.Paragraph
+        val item1AfterBold = item1Para.inlines[1] as MdInline.Text
+        assertEquals("行数等于列数的矩阵。", item1AfterBold.value)
+
+        val item2Para = list.items[1].children.single() as MdBlock.Paragraph
+        val item2AfterBold = item2Para.inlines[1] as MdInline.Text
+        assertEquals("：主对角线外全为零。", item2AfterBold.value)
+
+        val item3Para = list.items[2].children.single() as MdBlock.Paragraph
+        val item3Text = item3Para.inlines[0] as MdInline.Text
+        assertTrue(item3Text.value.startsWith("Note: keep ASCII colon space"))
+        val item3Code = item3Para.inlines.filterIsInstance<MdInline.Code>().single()
+        assertEquals("方阵： 代码内保留", item3Code.literal)
+    }
+
+    @Test
+    fun markdownTypographyRhythm_enforcesExactBlockSpacingAndListLineHeight() {
+        val bodyStyle = TextStyle(fontSize = 16.sp, lineHeight = 26.4.sp)
+        val listStyle = resolveListItemTextStyle(bodyStyle)
+        assertEquals(16f * 1.52f, listStyle.lineHeight.value, 0.001f)
+
+        val para = MdBlock.Paragraph(listOf(MdInline.Text("p")))
+        val h1 = MdBlock.Heading(1, listOf(MdInline.Text("h1")))
+        val h2 = MdBlock.Heading(2, listOf(MdInline.Text("h2")))
+        val h3 = MdBlock.Heading(3, listOf(MdInline.Text("h3")))
+        val math = MdBlock.MathBlock("x=1", "x=1")
+        val bullets = MdBlock.BulletList(emptyList())
+
+        assertEquals(24.dp, computeBlockSpacingDp(para, h1))
+        assertEquals(22.dp, computeBlockSpacingDp(para, h2))
+        assertEquals(22.dp, computeBlockSpacingDp(bullets, h3))
+        assertEquals(10.dp, computeBlockSpacingDp(h2, para))
+        assertEquals(10.dp, computeBlockSpacingDp(h3, bullets))
+        assertEquals(14.dp, computeBlockSpacingDp(para, math))
+        assertEquals(14.dp, computeBlockSpacingDp(math, para))
+        assertEquals(13.dp, computeBlockSpacingDp(para, para))
     }
 }

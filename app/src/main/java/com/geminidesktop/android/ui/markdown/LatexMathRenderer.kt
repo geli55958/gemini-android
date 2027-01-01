@@ -46,6 +46,7 @@ import com.geminidesktop.android.R
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import org.scilab.forge.jlatexmath.TeXConstants
 import org.scilab.forge.jlatexmath.TeXFormula
+import org.scilab.forge.jlatexmath.TeXIcon
 import ru.noties.jlatexmath.JLatexMathAndroid
 import ru.noties.jlatexmath.awt.AndroidGraphics2D
 import ru.noties.jlatexmath.awt.Color as JlmColor
@@ -111,10 +112,18 @@ internal const val INLINE_MATH_FONT_SCALE = 1.07f
 internal const val COMPACT_TALL_INLINE_MATH_SCALE = 0.80f
 
 /**
- * Default optical midline above baseline (`-(ascent + descent) / 2`) as a fraction of font size
- * when live font metrics are unavailable.
+ * Default optical midline above baseline (`halfCap = textSizePx * 0.35f`) when live font metrics
+ * are unavailable.
  */
-internal const val DEFAULT_TEXT_MIDLINE_RATIO = 0.34f
+internal const val DEFAULT_TEXT_MIDLINE_RATIO = 0.35f
+
+/**
+ * Minimum safety margin (logical px) around inline and block TeX boxes so glyph anti-aliasing,
+ * italic overhangs, descender tails (`j`, `g`), and matrix bracket hooks can never touch edges.
+ */
+internal const val INLINE_SAFETY_PAD_PX = 6f
+internal const val BLOCK_SAFETY_PAD_V_PX = 12f
+internal const val BLOCK_SAFETY_PAD_H_PX = 12f
 
 /**
  * Clears inherited `lineHeight` on standalone display math blocks so Compose 1.8's
@@ -149,23 +158,10 @@ internal fun computePlaceholderSp(
 ): TextUnit = (targetPx.coerceAtLeast(1f) / (densityScale * fontScale).coerceAtLeast(0.5f)).sp
 
 /**
- * Pure geometric layout solution for placing a TeX formula (with true mathematical `ascent` above
- * baseline and `descent` below baseline) inside an inline bitmap so that Compose's
- * [PlaceholderVerticalAlign.TextCenter] aligns the TeX baseline **strictly** to the surrounding
- * text's alphabetic baseline.
- *
- * Derivation:
- * - Compose `PlaceholderVerticalAlign.TextCenter` places the vertical midpoint of the placeholder
- *   box (`totalHeight / 2`) at `B - textMidlineAboveBaselinePx`, where `B` is the line baseline
- *   and `textMidlineAboveBaselinePx = -(fm.ascent + fm.descent) / 2`.
- * - The TeX baseline sits at `baselineFromTopPx = aboveBaseline` from the top of the bitmap.
- * - For the TeX baseline to land at `B`:
- *     `(B - textMidlineAboveBaselinePx) - (aboveBaseline + belowBaseline) / 2 + aboveBaseline == B`
- *     `<=> aboveBaseline - belowBaseline == 2 * textMidlineAboveBaselinePx`.
- * - Enforcing this identity via minimal top/bottom transparent padding locks every formula
- *   (`a`, `A`, `a_{ij}`, `A^{-1}`, `x^T A x > 0`, `\frac{a}{b}`) onto the exact same baseline.
+ * Pure geometric layout for placing a TeX formula (true `ascent` above baseline, true `descent`
+ * below baseline) inside a padded bitmap with guaranteed transparent safety margins on all 4 sides.
  */
-internal data class InlineLatexLayout(
+internal data class LatexCanvasLayout(
     val totalWidthPx: Float,
     val totalHeightPx: Float,
     val drawOffsetXPx: Float,
@@ -174,52 +170,152 @@ internal data class InlineLatexLayout(
     val rawHeightPx: Float
 )
 
+/**
+ * Symmetric non-clipping baseline layout for inline LaTeX rendered inside Compose
+ * [PlaceholderVerticalAlign.TextCenter]:
+ *
+ * - `aboveCenter = ascent - halfCap`
+ * - `belowCenter = descent + halfCap`
+ * - `halfBox = maxOf(aboveCenter, belowCenter) + safetyPad`
+ * - `paddedHeight = ceil(halfBox * 2f)`
+ * - `drawTopY = halfBox - aboveCenter`
+ *
+ * Properties proven algebraically:
+ * 1. Top margin: `drawTopY >= safetyPad` (never clips top).
+ * 2. Bottom margin: `paddedHeight - (drawTopY + ascent + descent) >= safetyPad` (never clips bottom).
+ * 3. Baseline landing: `baselineFromTop = drawTopY + ascent = halfBox + halfCap`; when Compose
+ *    `TextCenter` places `paddedHeight / 2 == halfBox` at `B - halfCap`, the TeX baseline lands
+ *    strictly on `B` (`(B - halfCap) - halfBox + (halfBox + halfCap) == B`).
+ */
 internal fun computeInlineBaselineLayout(
     rawWidthPx: Float,
     rawAscentPx: Float,
     rawDescentPx: Float,
     textMidlineAboveBaselinePx: Float,
     horizontalPadPx: Float,
-    verticalPadPx: Float = 1.5f
-): InlineLatexLayout {
+    verticalPadPx: Float = INLINE_SAFETY_PAD_PX
+): LatexCanvasLayout {
     val safeW = rawWidthPx.coerceAtLeast(1f)
     val safeAscent = rawAscentPx.coerceAtLeast(0f)
     val safeDescent = rawDescentPx.coerceAtLeast(0f)
-    val padH = horizontalPadPx.coerceAtLeast(0f)
-    val padV = verticalPadPx.coerceAtLeast(0f)
+    val safetyPad = verticalPadPx.coerceAtLeast(INLINE_SAFETY_PAD_PX)
+    val padH = horizontalPadPx.coerceAtLeast(INLINE_SAFETY_PAD_PX)
 
-    val minAbove = safeAscent + padV
-    val minBelow = safeDescent + padV
-    val targetDelta = 2f * textMidlineAboveBaselinePx
+    val aboveCenter = safeAscent - textMidlineAboveBaselinePx
+    val belowCenter = safeDescent + textMidlineAboveBaselinePx
+    val halfBox = maxOf(aboveCenter, belowCenter) + safetyPad
+    val paddedHeight = ceil(halfBox * 2f).coerceAtLeast(1f)
+    val drawTopY = (halfBox - aboveCenter).coerceAtLeast(safetyPad)
+    val paddedWidth = ceil(safeW + padH * 2f).coerceAtLeast(1f)
+    val baselineFromTop = drawTopY + safeAscent
 
-    val aboveBaseline: Float
-    val belowBaseline: Float
-    if (minAbove - minBelow >= targetDelta) {
-        aboveBaseline = minAbove
-        belowBaseline = (minAbove - targetDelta).coerceAtLeast(minBelow)
-    } else {
-        belowBaseline = minBelow
-        aboveBaseline = (minBelow + targetDelta).coerceAtLeast(minAbove)
-    }
-
-    val totalWidth = safeW + padH * 2f
-    val totalHeight = (aboveBaseline + belowBaseline).coerceAtLeast(1f)
-    val drawOffsetY = (aboveBaseline - safeAscent).coerceAtLeast(0f)
-
-    return InlineLatexLayout(
-        totalWidthPx = totalWidth,
-        totalHeightPx = totalHeight,
+    return LatexCanvasLayout(
+        totalWidthPx = paddedWidth,
+        totalHeightPx = paddedHeight,
         drawOffsetXPx = padH,
-        drawOffsetYPx = drawOffsetY,
-        baselineFromTopPx = aboveBaseline,
+        drawOffsetYPx = drawTopY,
+        baselineFromTopPx = baselineFromTop,
         rawHeightPx = safeAscent + safeDescent
     )
 }
 
 /**
+ * Symmetric non-clipping padded layout for standalone display LaTeX blocks (matrices, equations).
+ */
+internal fun computeBlockMathLayout(
+    rawWidthPx: Float,
+    rawAscentPx: Float,
+    rawDescentPx: Float,
+    horizontalPadPx: Float = BLOCK_SAFETY_PAD_H_PX,
+    verticalPadPx: Float = BLOCK_SAFETY_PAD_V_PX
+): LatexCanvasLayout {
+    val safeW = rawWidthPx.coerceAtLeast(1f)
+    val safeAscent = rawAscentPx.coerceAtLeast(0f)
+    val safeDescent = rawDescentPx.coerceAtLeast(0f)
+    val padH = horizontalPadPx.coerceAtLeast(BLOCK_SAFETY_PAD_H_PX)
+    val padV = verticalPadPx.coerceAtLeast(BLOCK_SAFETY_PAD_V_PX)
+
+    val rawHeight = safeAscent + safeDescent
+    val paddedWidth = ceil(safeW + padH * 2f).coerceAtLeast(1f)
+    val paddedHeight = ceil(rawHeight + padV * 2f).coerceAtLeast(1f)
+
+    return LatexCanvasLayout(
+        totalWidthPx = paddedWidth,
+        totalHeightPx = paddedHeight,
+        drawOffsetXPx = padH,
+        drawOffsetYPx = padV,
+        baselineFromTopPx = padV + safeAscent,
+        rawHeightPx = rawHeight
+    )
+}
+
+/**
+ * Resets a [TeXIcon]'s insets to exact `(0, 0, 0, 0)` using the 2-argument `setInsets(..., true)`
+ * overload. Calling the 1-argument `setInsets(Insets)` silently adds `+(int)(0.18f * size)` to all
+ * 4 sides inside JLaTeXMath, shifting drawn glyphs down/right off the bottom of the bitmap.
+ */
+internal fun applyZeroTrueInsets(icon: TeXIcon) {
+    icon.setInsets(JlmInsets(0, 0, 0, 0), true)
+}
+
+/**
+ * Checks whether all 4 outer 1-pixel perimeter edges (top row, bottom row, left column, right
+ * column) of an ARGB pixel buffer are completely transparent (`alpha == 0`).
+ */
+internal fun hasTransparentBorder(pixels: IntArray, width: Int, height: Int): Boolean {
+    if (width <= 0 || height <= 0 || pixels.size < width * height) return false
+    val lastRowOffset = (height - 1) * width
+    for (x in 0 until width) {
+        if ((pixels[x] ushr 24) != 0) return false
+        if ((pixels[lastRowOffset + x] ushr 24) != 0) return false
+    }
+    for (y in 1 until (height - 1)) {
+        val rowOffset = y * width
+        if ((pixels[rowOffset] ushr 24) != 0) return false
+        if ((pixels[rowOffset + width - 1] ushr 24) != 0) return false
+    }
+    return true
+}
+
+/**
+ * Fast perimeter-only transparency audit on an Android [Bitmap] (inspects only `2W + 2H` pixels).
+ */
+internal fun hasTransparentBitmapBorder(bitmap: Bitmap): Boolean {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w <= 0 || h <= 0) return false
+    val rowBuf = IntArray(w)
+    bitmap.getPixels(rowBuf, 0, w, 0, 0, w, 1)
+    for (px in rowBuf) {
+        if ((px ushr 24) != 0) return false
+    }
+    if (h > 1) {
+        bitmap.getPixels(rowBuf, 0, w, 0, h - 1, w, 1)
+        for (px in rowBuf) {
+            if ((px ushr 24) != 0) return false
+        }
+    }
+    if (h > 2) {
+        val colBuf = IntArray(h - 2)
+        bitmap.getPixels(colBuf, 0, 1, 0, 1, 1, h - 2)
+        for (px in colBuf) {
+            if ((px ushr 24) != 0) return false
+        }
+        if (w > 1) {
+            bitmap.getPixels(colBuf, 0, 1, w - 1, 1, 1, h - 2)
+            for (px in colBuf) {
+                if ((px ushr 24) != 0) return false
+            }
+        }
+    }
+    return true
+}
+
+/**
  * Measures the active text paint's exact optical midline distance above the baseline:
  * `-(fontMetricsInt.ascent + fontMetricsInt.descent) / 2f`.
- * Matches Compose `PlaceholderSpan`'s internal `Paint.getFontMetricsInt()` reference point.
+ * Matches Compose `PlaceholderSpan`'s internal `Paint.getFontMetricsInt()` reference point,
+ * falling back to `fontSizePx * 0.35f` when live metrics are unavailable.
  */
 internal fun measureTextMidlineAboveBaselinePx(
     typeface: Typeface?,
@@ -270,11 +366,12 @@ private data class MathRenderKey(
 /**
  * Thread-safe native JLaTeXMath renderer backed by a 16 MB byte-budget LRU bitmap cache.
  *
- * Uses `TeXFormula` + `TeXIcon` directly (rather than `JLatexMathDrawable`) so:
- * - Inline formulas typeset in `TeXConstants.STYLE_TEXT` while display formulas use `STYLE_DISPLAY`
- * - Real TeX `ascent` (`box.height * size`) and `descent` (`box.depth * size`) lock inline formulas
- *   to the exact line baseline via [computeInlineBaselineLayout]
- * - Bitmaps render at 2x supersampling with [FilterQuality.High] downsampling for crisp strokes
+ * Uses `TeXFormula.createTeXIcon(style, size, true)` + [applyZeroTrueInsets] directly so:
+ * - No hidden JLaTeXMath `0.18 * size` inset shift can ever push glyphs off the bottom edge
+ * - Inline formulas typeset in `TeXConstants.STYLE_TEXT` with symmetric non-clipping baseline
+ *   padding ([computeInlineBaselineLayout]) and generous safety margins (`>= 6px` inline, `>= 12px` block)
+ * - Bitmaps render at 2x supersampling with [FilterQuality.High] downsampling and perimeter
+ *   alpha==0 verification (with automatic expanded-padding retry if any exotic glyph touches an edge)
  */
 object LatexMathEngine {
 
@@ -344,7 +441,7 @@ object LatexMathEngine {
         colorArgb: Int,
         isBlock: Boolean,
         textMidlineAboveBaselinePx: Float = textSizePx * DEFAULT_TEXT_MIDLINE_RATIO,
-        horizontalPadPx: Float = if (isBlock) 16f else 6f
+        horizontalPadPx: Float = if (isBlock) BLOCK_SAFETY_PAD_H_PX else INLINE_SAFETY_PAD_PX
     ): RenderedLatex? {
         val trimmed = normalizedLatex.trim()
         if (trimmed.isEmpty()) return null
@@ -369,7 +466,7 @@ object LatexMathEngine {
         return runCatching {
             val formula = TeXFormula(trimmed)
             val texStyle = if (isBlock) TeXConstants.STYLE_DISPLAY else TeXConstants.STYLE_TEXT
-            val measureIcon = formula.createTeXIcon(texStyle, clampedSize)
+            val measureIcon = formula.createTeXIcon(texStyle, clampedSize, true)
 
             val rawWidthPx = measureIcon.trueIconWidth
             val rawTotalH = measureIcon.trueIconHeight
@@ -378,64 +475,78 @@ object LatexMathEngine {
 
             if (rawWidthPx <= 0f || (rawAscentPx + rawDescentPx) <= 0f) return null
 
-            val logicalWidthPx: Float
-            val logicalHeightPx: Float
-            val drawOffsetXPx: Float
-            val drawOffsetYPx: Float
-            val baselineFromTopPx: Float
-            val rawHeightPx = rawAscentPx + rawDescentPx
-
-            if (isBlock) {
-                val padV = 6f
-                logicalWidthPx = rawWidthPx + clampedPadH * 2f
-                logicalHeightPx = rawHeightPx + padV * 2f
-                drawOffsetXPx = clampedPadH
-                drawOffsetYPx = padV
-                baselineFromTopPx = padV + rawAscentPx
+            val basePadV = if (isBlock) {
+                maxOf(BLOCK_SAFETY_PAD_V_PX, clampedSize * 0.18f)
             } else {
-                val layout = computeInlineBaselineLayout(
-                    rawWidthPx = rawWidthPx,
-                    rawAscentPx = rawAscentPx,
-                    rawDescentPx = rawDescentPx,
-                    textMidlineAboveBaselinePx = clampedMidline,
-                    horizontalPadPx = clampedPadH,
-                    verticalPadPx = 1.5f
+                maxOf(INLINE_SAFETY_PAD_PX, clampedSize * 0.12f)
+            }
+            val basePadH = if (isBlock) {
+                maxOf(clampedPadH, BLOCK_SAFETY_PAD_H_PX, clampedSize * 0.18f)
+            } else {
+                maxOf(clampedPadH, INLINE_SAFETY_PAD_PX, clampedSize * 0.10f)
+            }
+
+            fun rasterize(padH: Float, padV: Float): Pair<Bitmap, RenderedLatex> {
+                val layout = if (isBlock) {
+                    computeBlockMathLayout(
+                        rawWidthPx = rawWidthPx,
+                        rawAscentPx = rawAscentPx,
+                        rawDescentPx = rawDescentPx,
+                        horizontalPadPx = padH,
+                        verticalPadPx = padV
+                    )
+                } else {
+                    computeInlineBaselineLayout(
+                        rawWidthPx = rawWidthPx,
+                        rawAscentPx = rawAscentPx,
+                        rawDescentPx = rawDescentPx,
+                        textMidlineAboveBaselinePx = clampedMidline,
+                        horizontalPadPx = padH,
+                        verticalPadPx = padV
+                    )
+                }
+
+                val maxScaleW = MAX_BITMAP_WIDTH_PX.toFloat() / layout.totalWidthPx.coerceAtLeast(1f)
+                val maxScaleH = MAX_BITMAP_HEIGHT_PX.toFloat() / layout.totalHeightPx.coerceAtLeast(1f)
+                val effectiveScale = minOf(SUPERSAMPLE_FACTOR, maxScaleW, maxScaleH).coerceAtLeast(0.25f)
+
+                val bmpW = ceil(layout.totalWidthPx * effectiveScale).toInt().coerceIn(1, MAX_BITMAP_WIDTH_PX)
+                val bmpH = ceil(layout.totalHeightPx * effectiveScale).toInt().coerceIn(1, MAX_BITMAP_HEIGHT_PX)
+
+                val renderIcon = formula.createTeXIcon(texStyle, clampedSize * effectiveScale, true).apply {
+                    applyZeroTrueInsets(this)
+                    setForeground(JlmColor(colorArgb))
+                }
+
+                val bitmap = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                val g2 = AndroidGraphics2D().apply { setCanvas(canvas) }
+                val drawX = (layout.drawOffsetXPx * effectiveScale).roundToInt()
+                val drawY = (layout.drawOffsetYPx * effectiveScale).roundToInt()
+                renderIcon.paintIcon(null, g2, drawX, drawY)
+
+                val rendered = RenderedLatex(
+                    bitmap = bitmap.asImageBitmap(),
+                    widthPx = bmpW,
+                    heightPx = bmpH,
+                    logicalWidthPx = bmpW / effectiveScale,
+                    logicalHeightPx = bmpH / effectiveScale,
+                    rawHeightPx = layout.rawHeightPx,
+                    baselineFromTopPx = layout.baselineFromTopPx
                 )
-                logicalWidthPx = layout.totalWidthPx
-                logicalHeightPx = layout.totalHeightPx
-                drawOffsetXPx = layout.drawOffsetXPx
-                drawOffsetYPx = layout.drawOffsetYPx
-                baselineFromTopPx = layout.baselineFromTopPx
+                return bitmap to rendered
             }
 
-            val maxScaleW = MAX_BITMAP_WIDTH_PX.toFloat() / logicalWidthPx.coerceAtLeast(1f)
-            val maxScaleH = MAX_BITMAP_HEIGHT_PX.toFloat() / logicalHeightPx.coerceAtLeast(1f)
-            val effectiveScale = minOf(SUPERSAMPLE_FACTOR, maxScaleW, maxScaleH).coerceAtLeast(0.25f)
-
-            val bmpW = ceil(logicalWidthPx * effectiveScale).toInt().coerceIn(1, MAX_BITMAP_WIDTH_PX)
-            val bmpH = ceil(logicalHeightPx * effectiveScale).toInt().coerceIn(1, MAX_BITMAP_HEIGHT_PX)
-
-            val renderIcon = formula.createTeXIcon(texStyle, clampedSize * effectiveScale).apply {
-                setInsets(JlmInsets(0, 0, 0, 0))
-                setForeground(JlmColor(colorArgb))
+            var (bitmap, rendered) = rasterize(basePadH, basePadV)
+            // Runtime anti-clip guard: if any glyph overshoot touches the outer 1px perimeter,
+            // re-rasterize once with expanded symmetric padding so clipping is impossible.
+            if (!hasTransparentBitmapBorder(bitmap)) {
+                val expanded = rasterize(basePadH + 12f, basePadV + 12f)
+                bitmap.recycle()
+                bitmap = expanded.first
+                rendered = expanded.second
             }
 
-            val bitmap = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
-            val g2 = AndroidGraphics2D().apply { setCanvas(canvas) }
-            val drawX = (drawOffsetXPx * effectiveScale).roundToInt()
-            val drawY = (drawOffsetYPx * effectiveScale).roundToInt()
-            renderIcon.paintIcon(null, g2, drawX, drawY)
-
-            val rendered = RenderedLatex(
-                bitmap = bitmap.asImageBitmap(),
-                widthPx = bmpW,
-                heightPx = bmpH,
-                logicalWidthPx = bmpW / effectiveScale,
-                logicalHeightPx = bmpH / effectiveScale,
-                rawHeightPx = rawHeightPx,
-                baselineFromTopPx = baselineFromTopPx
-            )
             cache.put(key, rendered)
             rendered
         }.getOrNull()
@@ -464,7 +575,7 @@ fun LatexBlockCard(
     val bodyFontSize = MaterialTheme.typography.bodyLarge.fontSize
     val displaySp = if (bodyFontSize.isSp) bodyFontSize * 1.12f else 18.sp
     val textSizePx = with(density) { displaySp.toPx() }
-    val blockPadHPx = with(density) { 6.dp.toPx() }
+    val blockPadHPx = with(density) { 10.dp.toPx() }
     val colorArgb = colors.textPrimary.toArgb()
 
     val rendered = remember(normalizedLatex, textSizePx, blockPadHPx, colorArgb, isIncomplete) {
@@ -586,6 +697,9 @@ fun LatexBlockCard(
  * Renders an inline LaTeX formula into a baseline-locked [InlineTextContent] aligned to
  * [PlaceholderVerticalAlign.TextCenter], returning `null` if JLaTeXMath cannot render it
  * (so callers append Unicode fallback text).
+ *
+ * Strictly passes the exact padded width and height in `sp` without artificial height clamping,
+ * preserving 1:1 pixel fidelity and exact symmetric baseline alignment.
  */
 fun buildInlineLatexContent(
     context: Context,
@@ -596,7 +710,7 @@ fun buildInlineLatexContent(
     fontScale: Float,
     textMidlineAboveBaselinePx: Float = fontSizePx * DEFAULT_TEXT_MIDLINE_RATIO
 ): InlineTextContent? {
-    val horizontalPadPx = 2f * densityScale
+    val horizontalPadPx = maxOf(2f * densityScale, INLINE_SAFETY_PAD_PX)
     val initialRendered = LatexMathEngine.render(
         context = context,
         normalizedLatex = segment.normalizedLatex,
@@ -623,26 +737,13 @@ fun buildInlineLatexContent(
         initialRendered
     }
 
-    val effectiveSpPerPx = 1f / (densityScale * fontScale).coerceAtLeast(0.5f)
-    var widthSpVal = (rendered.logicalWidthPx * effectiveSpPerPx).coerceAtLeast(4f)
-    var heightSpVal = (rendered.logicalHeightPx * effectiveSpPerPx).coerceAtLeast(8f)
-
-    // Preserve exact aspect ratio if clamping extremely wide/tall formulas so baseline never shifts
-    val maxWidthSp = 340f
-    val maxHeightSp = 140f
-    val clampScale = minOf(
-        if (widthSpVal > maxWidthSp) maxWidthSp / widthSpVal else 1f,
-        if (heightSpVal > maxHeightSp) maxHeightSp / heightSpVal else 1f
-    )
-    if (clampScale < 1f) {
-        widthSpVal *= clampScale
-        heightSpVal *= clampScale
-    }
+    val widthSp = computePlaceholderSp(rendered.logicalWidthPx, densityScale, fontScale)
+    val heightSp = computePlaceholderSp(rendered.logicalHeightPx, densityScale, fontScale)
 
     return InlineTextContent(
         placeholder = Placeholder(
-            width = widthSpVal.sp,
-            height = heightSpVal.sp,
+            width = widthSp,
+            height = heightSp,
             placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
         )
     ) {

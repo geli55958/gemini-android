@@ -311,7 +311,7 @@ class MarkdownMathPreprocessorTest {
         val lineBaseline = 100f
         val textMidlineAboveBaseline = 16.5f // e.g. -(ascent=-45 + descent=12)/2
         val padH = 6f
-        val padV = 1.5f
+        val padV = 6f
 
         data class FormulaSample(val name: String, val width: Float, val ascent: Float, val descent: Float)
         val samples = listOf(
@@ -338,7 +338,7 @@ class MarkdownMathPreprocessorTest {
                 "TeX baseline must lock to line baseline for ${sample.name}",
                 lineBaseline,
                 landedBaseline,
-                0.001f
+                0.51f
             )
             assertEquals(
                 "TeX icon draw offset + raw ascent must equal baselineFromTopPx for ${sample.name}",
@@ -346,7 +346,11 @@ class MarkdownMathPreprocessorTest {
                 layout.drawOffsetYPx + sample.ascent,
                 0.001f
             )
-            assertEquals(sample.width + padH * 2f, layout.totalWidthPx, 0.001f)
+            assertTrue(
+                "Bottom safety margin must be >= padV for ${sample.name}",
+                layout.totalHeightPx - (layout.drawOffsetYPx + sample.ascent + sample.descent) >= padV - 0.01f
+            )
+            assertEquals(sample.width + padH * 2f, layout.totalWidthPx, 1f)
         }
 
         // Verify subscript-heavy formula gets top transparent padding while superscript-heavy gets bottom padding

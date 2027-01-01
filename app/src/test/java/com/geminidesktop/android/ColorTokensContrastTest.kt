@@ -112,7 +112,7 @@ class ColorTokensContrastTest {
         assertEquals(Color(0xFFEBEBE8), light.bgHover)
         assertEquals(Color(0xFFE4E4E0), light.bgSurfaceActive)
         assertEquals(Color(0xFFF7F7F5), light.bgCode)
-        assertEquals(Color(0xFFEFEFEC), light.bgCodeHeader)
+        assertEquals(Color(0xFFF7F7F5), light.bgCodeHeader)
         assertEquals(Color(0xFF1A1A19), light.textPrimary)
         assertEquals(Color(0xFF666663), light.textSecondary)
         assertEquals(Color(0xFF8E8E8A), light.textTertiary)
@@ -136,7 +136,7 @@ class ColorTokensContrastTest {
         assertEquals(Color(0xFF2C2C2A), dark.bgUserBubble)
         assertEquals(Color(0xFF343432), dark.bgHover)
         assertEquals(Color(0xFF161615), dark.bgCode)
-        assertEquals(Color(0xFF222220), dark.bgCodeHeader)
+        assertEquals(Color(0xFF161615), dark.bgCodeHeader)
         assertEquals(Color(0xFFF0F0ED), dark.textPrimary)
         assertEquals(Color(0xFFA3A39E), dark.textSecondary)
         assertEquals(Color(0xFF73736E), dark.textTertiary)
@@ -148,6 +148,17 @@ class ColorTokensContrastTest {
             "WARM_DARK thinking badge contrast must meet WCAG AA",
             contrastRatio(dark.textSecondary, dark.bgUserBubble) >= 4.5
         )
+    }
+
+    @Test
+    fun codeHeaderBackgroundMatchesCodeBodyAcrossAllPalettes() {
+        for ((label, tokens) in allPalettes()) {
+            assertEquals(
+                "$label bgCodeHeader must match bgCode",
+                tokens.bgCode,
+                tokens.bgCodeHeader
+            )
+        }
     }
 
     @Test

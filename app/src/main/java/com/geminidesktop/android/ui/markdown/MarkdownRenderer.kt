@@ -1,6 +1,7 @@
 package com.geminidesktop.android.ui.markdown
 
 import android.content.ClipData
+import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -34,11 +35,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.layout
@@ -56,6 +64,7 @@ import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -816,6 +825,103 @@ private fun MdTableAlignment.toTextAlign(): TextAlign = when (this) {
 // Rich Inline Renderer (AnnotatedString + InlineTextContent for LaTeX)
 // =============================================================================
 
+private val INLINE_CODE_FONT_SIZE = 13.5.sp
+private val INLINE_CODE_CORNER_RADIUS = 4.dp
+private const val INLINE_CODE_DEFAULT_CAP_HEIGHT_RATIO = 0.72f
+private const val INLINE_CODE_DEFAULT_DESCENT_RATIO = 0.28f
+private const val INLINE_CODE_TOP_PAD_RATIO = 0.18f
+private const val INLINE_CODE_BOTTOM_PAD_RATIO = 0.08f
+
+internal data class InlineCodeSpanRange(
+    val start: Int,
+    val endExclusive: Int
+)
+
+internal data class InlineCodeVerticalMetrics(
+    val topAboveBaselinePx: Float,
+    val bottomBelowBaselinePx: Float
+)
+
+private data class BuiltRichInline(
+    val annotated: AnnotatedString,
+    val inlineContent: Map<String, InlineTextContent>,
+    val inlineCodeRanges: List<InlineCodeSpanRange>
+)
+
+internal fun computeInlineCodeVerticalMetrics(
+    fontSizePx: Float,
+    capHeightPx: Float = fontSizePx * INLINE_CODE_DEFAULT_CAP_HEIGHT_RATIO,
+    descentPx: Float = fontSizePx * INLINE_CODE_DEFAULT_DESCENT_RATIO
+): InlineCodeVerticalMetrics {
+    if (fontSizePx <= 0f) return InlineCodeVerticalMetrics(0f, 0f)
+    val clampedCap = capHeightPx.coerceIn(fontSizePx * 0.65f, fontSizePx * 0.85f)
+    val clampedDescent = descentPx.coerceIn(fontSizePx * 0.20f, fontSizePx * 0.35f)
+    return InlineCodeVerticalMetrics(
+        topAboveBaselinePx = clampedCap + fontSizePx * INLINE_CODE_TOP_PAD_RATIO,
+        bottomBelowBaselinePx = clampedDescent + fontSizePx * INLINE_CODE_BOTTOM_PAD_RATIO
+    )
+}
+
+internal fun computeInlineCodeBackgroundVerticalBounds(
+    lineTop: Float,
+    lineBottom: Float,
+    baseline: Float,
+    metrics: InlineCodeVerticalMetrics
+): Pair<Float, Float> {
+    val safeBaseline = baseline.coerceIn(lineTop, lineBottom)
+    val top = (safeBaseline - metrics.topAboveBaselinePx).coerceIn(lineTop, safeBaseline)
+    val bottom = (safeBaseline + metrics.bottomBelowBaselinePx).coerceIn(safeBaseline, lineBottom)
+    return top to bottom
+}
+
+internal fun measureInlineCodeVerticalMetrics(
+    typeface: Typeface?,
+    fontSizePx: Float
+): InlineCodeVerticalMetrics {
+    if (fontSizePx <= 0f) return InlineCodeVerticalMetrics(0f, 0f)
+    return runCatching {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = fontSizePx
+            if (typeface != null) {
+                this.typeface = typeface
+            }
+        }
+        val bounds = android.graphics.Rect()
+        paint.getTextBounds("H", 0, 1, bounds)
+        val measuredCap = (-bounds.top).toFloat()
+        val capHeightPx = if (measuredCap > 0f) measuredCap else fontSizePx * INLINE_CODE_DEFAULT_CAP_HEIGHT_RATIO
+        val measuredDescent = paint.fontMetrics.descent
+        val descentPx = if (measuredDescent > 0f) measuredDescent else fontSizePx * INLINE_CODE_DEFAULT_DESCENT_RATIO
+        computeInlineCodeVerticalMetrics(
+            fontSizePx = fontSizePx,
+            capHeightPx = capHeightPx,
+            descentPx = descentPx
+        )
+    }.getOrElse {
+        computeInlineCodeVerticalMetrics(fontSizePx = fontSizePx)
+    }
+}
+
+@Composable
+private fun rememberInlineCodeVerticalMetrics(
+    codeFontFamily: FontFamily,
+    fontSizePx: Float
+): InlineCodeVerticalMetrics {
+    val fontFamilyResolver = LocalFontFamilyResolver.current
+    val resolvedTypeface = remember(fontFamilyResolver, codeFontFamily) {
+        runCatching {
+            fontFamilyResolver.resolve(
+                fontFamily = codeFontFamily,
+                fontWeight = FontWeight.Normal,
+                fontStyle = FontStyle.Normal
+            ).value as? Typeface
+        }.getOrNull()
+    }
+    return remember(resolvedTypeface, fontSizePx) {
+        measureInlineCodeVerticalMetrics(resolvedTypeface, fontSizePx)
+    }
+}
+
 @Composable
 private fun RichInlineText(
     inlines: List<MdInline>,
@@ -832,10 +938,13 @@ private fun RichInlineText(
     val codeFontFamily = GeminiTheme.codeFontFamily
     val fontSizeSp = if (style.fontSize.isSp) style.fontSize else 16.sp
     val fontSizePx = with(density) { fontSizeSp.toPx() }
+    val inlineCodeFontSizePx = with(density) { INLINE_CODE_FONT_SIZE.toPx() }
+    val inlineCodeCornerRadiusPx = with(density) { INLINE_CODE_CORNER_RADIUS.toPx() }
+    val inlineCodeMetrics = rememberInlineCodeVerticalMetrics(codeFontFamily, inlineCodeFontSizePx)
     val textMidlineAboveBaselinePx = rememberTextMidlineAboveBaselinePx(style)
     val colorArgb = (if (style.color != androidx.compose.ui.graphics.Color.Unspecified) style.color else colors.textPrimary).toArgb()
 
-    val (annotated, inlineContent) = remember(
+    val builtRich = remember(
         inlines,
         colors,
         bodyFontFamily,
@@ -850,6 +959,7 @@ private fun RichInlineText(
         sentinelRegistry
     ) {
         val inlineMap = LinkedHashMap<String, InlineTextContent>()
+        val codeRanges = ArrayList<InlineCodeSpanRange>()
         val built = buildAnnotatedString {
             appendInlines(
                 inlines = inlines,
@@ -857,6 +967,7 @@ private fun RichInlineText(
                 codeFontFamily = codeFontFamily,
                 onCitationClick = onCitationClick,
                 onLinkClick = onLinkClick,
+                inlineCodeRanges = codeRanges,
                 renderInlineMath = { seg ->
                     val content = buildInlineLatexContent(
                         context = context,
@@ -886,22 +997,85 @@ private fun RichInlineText(
                 }
             )
         }
-        built to inlineMap
+        BuiltRichInline(
+            annotated = built,
+            inlineContent = inlineMap,
+            inlineCodeRanges = codeRanges
+        )
     }
 
-    val effectiveStyle = remember(style, inlineContent.isNotEmpty()) {
-        if (inlineContent.isNotEmpty()) {
+    val effectiveStyle = remember(style, builtRich.inlineContent.isNotEmpty()) {
+        if (builtRich.inlineContent.isNotEmpty()) {
             resolveInlineMathTextStyle(style)
         } else {
             style
         }
     }
 
+    val hasInlineCode = builtRich.inlineCodeRanges.isNotEmpty()
+    var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+
+    val textModifier = if (hasInlineCode) {
+        modifier.drawBehind {
+            val layout = textLayoutResult ?: return@drawBehind
+            val layoutText = layout.layoutInput.text
+            if (layoutText != builtRich.annotated || layoutText.isEmpty()) return@drawBehind
+            val corner = CornerRadius(inlineCodeCornerRadiusPx, inlineCodeCornerRadiusPx)
+            for (range in builtRich.inlineCodeRanges) {
+                if (range.start < 0 || range.start >= range.endExclusive || range.endExclusive > layoutText.length) {
+                    continue
+                }
+                val startLine = layout.getLineForOffset(range.start)
+                val endLine = layout.getLineForOffset(range.endExclusive - 1)
+                for (line in startLine..endLine) {
+                    val lineStart = layout.getLineStart(line)
+                    val lineEnd = layout.getLineEnd(line, visibleEnd = true)
+                    val segStart = maxOf(range.start, lineStart)
+                    val segEnd = minOf(range.endExclusive, lineEnd)
+                    if (segEnd <= segStart) continue
+
+                    var minLeft = Float.POSITIVE_INFINITY
+                    var maxRight = Float.NEGATIVE_INFINITY
+                    for (offset in segStart until segEnd) {
+                        val box = layout.getBoundingBox(offset)
+                        if (box.right > box.left) {
+                            if (box.left < minLeft) minLeft = box.left
+                            if (box.right > maxRight) maxRight = box.right
+                        }
+                    }
+                    if (minLeft >= maxRight) continue
+
+                    val (rectTop, rectBottom) = computeInlineCodeBackgroundVerticalBounds(
+                        lineTop = layout.getLineTop(line),
+                        lineBottom = layout.getLineBottom(line),
+                        baseline = layout.getLineBaseline(line),
+                        metrics = inlineCodeMetrics
+                    )
+                    if (rectBottom > rectTop) {
+                        drawRoundRect(
+                            color = colors.bgInlineCode,
+                            topLeft = Offset(minLeft, rectTop),
+                            size = Size(maxRight - minLeft, rectBottom - rectTop),
+                            cornerRadius = corner
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        modifier
+    }
+
     Text(
-        text = annotated,
-        inlineContent = inlineContent,
+        text = builtRich.annotated,
+        inlineContent = builtRich.inlineContent,
         style = effectiveStyle,
-        modifier = modifier
+        onTextLayout = if (hasInlineCode) {
+            { textLayoutResult = it }
+        } else {
+            {}
+        },
+        modifier = textModifier
     )
 }
 
@@ -911,13 +1085,13 @@ private fun AnnotatedString.Builder.appendInlines(
     codeFontFamily: FontFamily,
     onCitationClick: ((Int) -> Unit)?,
     onLinkClick: (String) -> Unit,
+    inlineCodeRanges: MutableList<InlineCodeSpanRange>,
     renderInlineMath: AnnotatedString.Builder.(MathSegment) -> Unit
 ) {
     val inlineCodeStyle = SpanStyle(
         fontFamily = codeFontFamily,
-        background = colors.bgInlineCode,
         color = colors.textPrimary,
-        fontSize = 13.5.sp
+        fontSize = INLINE_CODE_FONT_SIZE
     )
     val citationStyle = SpanStyle(
         color = colors.accentPrimary,
@@ -934,18 +1108,25 @@ private fun AnnotatedString.Builder.appendInlines(
         when (node) {
             is MdInline.Text -> append(node.value)
             is MdInline.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                appendInlines(node.children, colors, codeFontFamily, onCitationClick, onLinkClick, renderInlineMath)
+                appendInlines(node.children, colors, codeFontFamily, onCitationClick, onLinkClick, inlineCodeRanges, renderInlineMath)
             }
             is MdInline.Italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
-                appendInlines(node.children, colors, codeFontFamily, onCitationClick, onLinkClick, renderInlineMath)
+                appendInlines(node.children, colors, codeFontFamily, onCitationClick, onLinkClick, inlineCodeRanges, renderInlineMath)
             }
             is MdInline.Strikethrough -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) {
-                appendInlines(node.children, colors, codeFontFamily, onCitationClick, onLinkClick, renderInlineMath)
+                appendInlines(node.children, colors, codeFontFamily, onCitationClick, onLinkClick, inlineCodeRanges, renderInlineMath)
             }
-            is MdInline.Code -> withStyle(inlineCodeStyle) {
-                append("\u00A0")
-                append(node.literal)
-                append("\u00A0")
+            is MdInline.Code -> {
+                val start = length
+                withStyle(inlineCodeStyle) {
+                    append("\u00A0")
+                    append(node.literal)
+                    append("\u00A0")
+                }
+                val end = length
+                if (end > start) {
+                    inlineCodeRanges.add(InlineCodeSpanRange(start, end))
+                }
             }
             is MdInline.Link -> {
                 withLink(
@@ -955,7 +1136,7 @@ private fun AnnotatedString.Builder.appendInlines(
                         linkInteractionListener = { onLinkClick(node.url) }
                     )
                 ) {
-                    appendInlines(node.children, colors, codeFontFamily, onCitationClick, onLinkClick, renderInlineMath)
+                    appendInlines(node.children, colors, codeFontFamily, onCitationClick, onLinkClick, inlineCodeRanges, renderInlineMath)
                 }
             }
             is MdInline.Citation -> {

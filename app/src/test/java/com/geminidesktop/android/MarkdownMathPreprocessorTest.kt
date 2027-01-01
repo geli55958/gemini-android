@@ -13,6 +13,8 @@ import com.geminidesktop.android.ui.markdown.MdInline
 import com.geminidesktop.android.ui.markdown.MdTableAlignment
 import com.geminidesktop.android.ui.markdown.computeBlockSpacingDp
 import com.geminidesktop.android.ui.markdown.computeInlineBaselineLayout
+import com.geminidesktop.android.ui.markdown.computeInlineCodeBackgroundVerticalBounds
+import com.geminidesktop.android.ui.markdown.computeInlineCodeVerticalMetrics
 import com.geminidesktop.android.ui.markdown.computePlaceholderSp
 import com.geminidesktop.android.ui.markdown.formatLatexToUnicode
 import com.geminidesktop.android.ui.markdown.parseMarkdownDocument
@@ -444,5 +446,58 @@ class MarkdownMathPreprocessorTest {
         assertEquals(14.dp, computeBlockSpacingDp(para, math))
         assertEquals(14.dp, computeBlockSpacingDp(math, para))
         assertEquals(13.dp, computeBlockSpacingDp(para, para))
+    }
+
+    @Test
+    fun inlineCodeBackgroundBounds_trimsExcessTopLeadingAndClampsToLineSlot() {
+        // Simulates 16sp bodyLarge with 1.65x lineHeight (26.4sp) and 13.5sp Google Sans Code inline code
+        // at 3.0 density (1sp = 3px): lineTop=0, baseline=65.4, lineBottom=79.2
+        val codeFontPx = 13.5f * 3f // 40.5px
+        val capHeightPx = codeFontPx * 0.716f // 29.0px (Google Sans Code capHeight/UPM)
+        val descentPx = codeFontPx * 0.286f // 11.58px (Google Sans Code hhea descent/UPM)
+        val metrics = computeInlineCodeVerticalMetrics(
+            fontSizePx = codeFontPx,
+            capHeightPx = capHeightPx,
+            descentPx = descentPx
+        )
+
+        val lineTop = 0f
+        val baseline = 65.4f
+        val lineBottom = 79.2f
+        val (rectTop, rectBottom) = computeInlineCodeBackgroundVerticalBounds(
+            lineTop = lineTop,
+            lineBottom = lineBottom,
+            baseline = baseline,
+            metrics = metrics
+        )
+
+        // Top must be pulled far down from lineTop (eliminating the ~29px excess top leading)
+        assertTrue("Expected top to pull down significantly from lineTop, got $rectTop", rectTop > lineTop + 20f)
+        // Top must still leave clear breathing room above the cap height
+        val capTopY = baseline - capHeightPx
+        val topPadAboveCap = capTopY - rectTop
+        assertTrue("Expected 4..12px top padding above cap height, got $topPadAboveCap", topPadAboveCap in 4f..12f)
+        // Bottom stays tightly clamped to lineBottom without overflowing
+        assertTrue("Expected bottom <= lineBottom, got $rectBottom", rectBottom <= lineBottom)
+        assertTrue("Expected bottom >= baseline + descentPx, got $rectBottom", rectBottom >= baseline + descentPx)
+
+        // Line expanded by tall inline LaTeX formula: box must NOT stretch vertically with lineTop/lineBottom
+        val (mathLineTop, mathLineBottom) = computeInlineCodeBackgroundVerticalBounds(
+            lineTop = 0f,
+            lineBottom = 140f,
+            baseline = 95f,
+            metrics = metrics
+        )
+        assertEquals(metrics.topAboveBaselinePx + metrics.bottomBelowBaselinePx, mathLineBottom - mathLineTop, 0.01f)
+
+        // Very tight line slot: clamps safely within [lineTop, lineBottom]
+        val (tightTop, tightBottom) = computeInlineCodeBackgroundVerticalBounds(
+            lineTop = 50f,
+            lineBottom = 70f,
+            baseline = 65f,
+            metrics = metrics
+        )
+        assertEquals(50f, tightTop, 0.001f)
+        assertEquals(70f, tightBottom, 0.001f)
     }
 }

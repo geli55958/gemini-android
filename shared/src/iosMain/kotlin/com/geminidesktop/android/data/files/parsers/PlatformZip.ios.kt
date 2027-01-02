@@ -20,6 +20,7 @@ import okio.Path
 import okio.Path.Companion.toPath
 import okio.SYSTEM
 import okio.openZip
+import okio.use
 import platform.CoreFoundation.CFStringConvertEncodingToNSStringEncoding
 import platform.CoreFoundation.kCFStringEncodingGB_18030_2000
 import platform.Foundation.NSData

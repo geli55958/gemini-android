@@ -24,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -31,9 +33,29 @@ import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.ui.common.AppBrandMark
 import com.geminidesktop.android.ui.theme.GeminiTheme
 
+internal fun resolveHomeGreetingText(displayName: String): String {
+    val trimmedName = displayName.trim()
+    return if (trimmedName.isNotEmpty() && trimmedName != "Gemini 用户") {
+        "${trimmedName}，今天有什么安排？"
+    } else {
+        "需要我为你做些什么？"
+    }
+}
+
+internal fun homeGreetingTextStyle(
+    baseStyle: TextStyle,
+    bodyFontFamily: FontFamily
+): TextStyle = baseStyle.copy(
+    fontFamily = bodyFontFamily,
+    fontSize = 24.sp,
+    fontWeight = FontWeight.Normal,
+    letterSpacing = 0.3.sp,
+    lineHeight = 32.sp
+)
+
 /**
  * Full-height Home empty state hero:
- * - Centered transparent app brand mark (no white rounded backing box) + 16dp gap + 26sp Medium greeting
+ * - Centered transparent app brand mark (no white rounded backing box) + 16dp gap + 24sp Normal greeting
  * - Subtle unconfigured API pill ONLY when `!hasConfiguredProvider`
  */
 @Composable
@@ -45,12 +67,7 @@ fun HomeHero(
 ) {
     val colors = GeminiTheme.colors
     val bodyFontFamily = GeminiTheme.bodyFontFamily
-    val trimmedName = displayName.trim()
-    val greetingText = if (trimmedName.isNotEmpty() && trimmedName != "Gemini 用户") {
-        "${trimmedName}，今天有什么安排？"
-    } else {
-        "需要我为你做些什么？"
-    }
+    val greetingText = resolveHomeGreetingText(displayName)
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -69,12 +86,9 @@ fun HomeHero(
 
             Text(
                 text = greetingText,
-                style = MaterialTheme.typography.displaySmall.copy(
-                    fontFamily = bodyFontFamily,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = (-0.2).sp,
-                    lineHeight = 34.sp
+                style = homeGreetingTextStyle(
+                    baseStyle = MaterialTheme.typography.displaySmall,
+                    bodyFontFamily = bodyFontFamily
                 ),
                 color = colors.textPrimary,
                 textAlign = TextAlign.Center

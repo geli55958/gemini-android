@@ -18,6 +18,10 @@ import com.geminidesktop.android.ui.chat.DarkComposerPlaceholderColor
 import com.geminidesktop.android.ui.chat.DarkThinkingBadgeTextColor
 import com.geminidesktop.android.ui.chat.LightComposerPlaceholderColor
 import com.geminidesktop.android.ui.chat.LightThinkingBadgeTextColor
+import com.geminidesktop.android.ui.chat.homeGreetingTextStyle
+import com.geminidesktop.android.ui.chat.resolveHomeGreetingText
+import com.geminidesktop.android.ui.chat.topBarModelNameTextStyle
+import com.geminidesktop.android.ui.chat.topBarThinkingBadgeTextStyle
 import com.geminidesktop.android.ui.theme.AppFontFamily
 import com.geminidesktop.android.ui.theme.CodeFontFamily
 import com.geminidesktop.android.ui.theme.GeminiCodeTextStyle
@@ -356,5 +360,59 @@ class ColorTokensContrastTest {
                 contrastRatio(DarkComposerPlaceholderColor, dark.bgSurfaceElevated) >= 3.5
             )
         }
+    }
+
+    @Test
+    fun homeHeroAndTopBarUseLightweightTypographyWithoutAlteringChatTypography() {
+        val resolved = resolveAppTypography(
+            preset = AppFontPreset.GOOGLE_SANS,
+            bodyFontSizeSp = 16.0f,
+            sdkInt = 29
+        )
+
+        val greetingStyle = homeGreetingTextStyle(
+            baseStyle = resolved.typography.displaySmall,
+            bodyFontFamily = resolved.bodyFontFamily
+        )
+        assertEquals(resolved.bodyFontFamily, greetingStyle.fontFamily)
+        assertEquals(FontWeight.Normal, greetingStyle.fontWeight)
+        assertEquals(24.sp, greetingStyle.fontSize)
+        assertEquals(0.3.sp, greetingStyle.letterSpacing)
+        assertEquals(32.sp, greetingStyle.lineHeight)
+
+        val defaultGreeting = resolveHomeGreetingText("")
+        val fallbackGreeting = resolveHomeGreetingText("Gemini 用户")
+        val namedGreeting = resolveHomeGreetingText("小明")
+        assertEquals("需要我为你做些什么？", defaultGreeting)
+        assertEquals("需要我为你做些什么？", fallbackGreeting)
+        assertEquals("小明，今天有什么安排？", namedGreeting)
+        for (greeting in listOf(defaultGreeting, fallbackGreeting, namedGreeting)) {
+            assertTrue("Greeting must end with full-width Chinese question mark", greeting.endsWith("？"))
+            assertTrue("Greeting must not contain half-width ASCII question mark", !greeting.contains('?'))
+        }
+
+        val modelStyle = topBarModelNameTextStyle(
+            baseStyle = resolved.typography.titleMedium,
+            bodyFontFamily = resolved.bodyFontFamily
+        )
+        assertEquals(resolved.bodyFontFamily, modelStyle.fontFamily)
+        assertEquals(FontWeight.Normal, modelStyle.fontWeight)
+        assertEquals(18.5.sp, modelStyle.fontSize)
+        assertEquals(0.sp, modelStyle.letterSpacing)
+        assertEquals(23.sp, modelStyle.lineHeight)
+
+        val badgeStyle = topBarThinkingBadgeTextStyle(
+            baseStyle = resolved.typography.labelSmall,
+            bodyFontFamily = resolved.bodyFontFamily
+        )
+        assertEquals(resolved.bodyFontFamily, badgeStyle.fontFamily)
+        assertEquals(FontWeight.Normal, badgeStyle.fontWeight)
+        assertEquals(12.5.sp, badgeStyle.fontSize)
+        assertEquals(16.sp, badgeStyle.lineHeight)
+
+        // Ensure shared Material3 chat typography slots remain bold/medium for Markdown & headings
+        assertEquals(FontWeight.SemiBold, resolved.typography.headlineSmall.fontWeight)
+        assertEquals(FontWeight.SemiBold, resolved.typography.titleLarge.fontWeight)
+        assertEquals(FontWeight.SemiBold, resolved.typography.titleMedium.fontWeight)
     }
 }

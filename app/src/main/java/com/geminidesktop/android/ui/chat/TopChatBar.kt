@@ -34,6 +34,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +50,35 @@ import com.geminidesktop.android.ui.theme.GeminiTheme
 
 internal val LightThinkingBadgeTextColor = Color(0xFF4E4E4B)
 internal val DarkThinkingBadgeTextColor = Color(0xFFC8C8C4)
+
+internal fun topBarModelNameTextStyle(
+    baseStyle: TextStyle,
+    bodyFontFamily: FontFamily
+): TextStyle = baseStyle.copy(
+    fontFamily = bodyFontFamily,
+    fontSize = 18.5.sp,
+    fontWeight = FontWeight.Normal,
+    letterSpacing = 0.sp,
+    lineHeight = 23.sp,
+    lineHeightStyle = LineHeightStyle(
+        alignment = LineHeightStyle.Alignment.Center,
+        trim = LineHeightStyle.Trim.None
+    )
+)
+
+internal fun topBarThinkingBadgeTextStyle(
+    baseStyle: TextStyle,
+    bodyFontFamily: FontFamily
+): TextStyle = baseStyle.copy(
+    fontFamily = bodyFontFamily,
+    fontSize = 12.5.sp,
+    lineHeight = 16.sp,
+    fontWeight = FontWeight.Normal,
+    lineHeightStyle = LineHeightStyle(
+        alignment = LineHeightStyle.Alignment.Center,
+        trim = LineHeightStyle.Trim.Both
+    )
+)
 
 private val LightTopBarShadowLayers = listOf(
     SoftShadowLayer(blur = 8.dp, offsetY = 2.dp, alpha = 0.04f)
@@ -170,15 +201,9 @@ fun TopChatBar(
         ) {
             Text(
                 text = normalizedModelName,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontFamily = bodyFontFamily,
-                    fontSize = 18.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    lineHeight = 23.sp,
-                    lineHeightStyle = LineHeightStyle(
-                        alignment = LineHeightStyle.Alignment.Center,
-                        trim = LineHeightStyle.Trim.None
-                    )
+                style = topBarModelNameTextStyle(
+                    baseStyle = MaterialTheme.typography.titleMedium,
+                    bodyFontFamily = bodyFontFamily
                 ),
                 color = colors.textPrimary,
                 maxLines = 1,
@@ -195,15 +220,9 @@ fun TopChatBar(
             ) {
                 Text(
                     text = thinkingMode.shortLabel(),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = bodyFontFamily,
-                        fontSize = 12.5.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        lineHeightStyle = LineHeightStyle(
-                            alignment = LineHeightStyle.Alignment.Center,
-                            trim = LineHeightStyle.Trim.Both
-                        )
+                    style = topBarThinkingBadgeTextStyle(
+                        baseStyle = MaterialTheme.typography.labelSmall,
+                        bodyFontFamily = bodyFontFamily
                     ),
                     color = thinkingBadgeTextColor,
                     maxLines = 1

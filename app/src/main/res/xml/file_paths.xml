@@ -6,6 +6,9 @@
     <cache-path
         name="shared_exports"
         path="exports/" />
+    <cache-path
+        name="updates"
+        path="updates/" />
     <files-path
         name="gemini_blobs"
         path="gemini_data/blobs/" />

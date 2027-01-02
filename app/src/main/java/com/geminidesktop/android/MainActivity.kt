@@ -22,6 +22,7 @@ import com.geminidesktop.android.domain.model.Attachment
 import com.geminidesktop.android.ui.DebugDemoSeeder
 import com.geminidesktop.android.ui.DemoUiDirective
 import com.geminidesktop.android.ui.GeminiApp
+import com.geminidesktop.android.viewmodel.AppUpdateViewModel
 import com.geminidesktop.android.viewmodel.ChatViewModel
 import com.geminidesktop.android.viewmodel.NotebookViewModel
 import com.geminidesktop.android.viewmodel.SearchViewModel
@@ -62,6 +63,15 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private val appUpdateViewModel: AppUpdateViewModel by viewModels {
+        AppUpdateViewModel.Factory(
+            releaseChecker = appContainer.releaseChecker,
+            apkDownloadManager = appContainer.apkDownloadManager,
+            updatesCacheDir = appContainer.updatesCacheDir,
+            currentVersion = BuildConfig.VERSION_NAME
+        )
+    }
+
     private var demoDirective by mutableStateOf<DemoUiDirective?>(null)
     private var workspaceReadyToDraw: Boolean = false
     private var preDrawListener: ViewTreeObserver.OnPreDrawListener? = null
@@ -83,6 +93,7 @@ class MainActivity : ComponentActivity() {
             handleIncomingShareIntent(intent)
             handleDebugDemoIntent(intent)
         }
+        appUpdateViewModel.runStartupCheckOnce()
 
         setContent {
             GeminiApp(
@@ -90,6 +101,7 @@ class MainActivity : ComponentActivity() {
                 notebookViewModel = notebookViewModel,
                 searchViewModel = searchViewModel,
                 settingsViewModel = settingsViewModel,
+                updateViewModel = appUpdateViewModel,
                 fileIngestionService = appContainer.fileIngestionService,
                 blobStore = appContainer.blobStore,
                 demoDirective = demoDirective,

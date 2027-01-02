@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -43,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.geminidesktop.android.ui.theme.GeminiTheme
+import com.geminidesktop.android.viewmodel.AppUpdateUiState
 import com.geminidesktop.android.viewmodel.SettingsViewModel
 
 enum class SettingsSection(val label: String) {
@@ -60,7 +62,11 @@ enum class SettingsSection(val label: String) {
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
-    initialSection: SettingsSection = SettingsSection.PROVIDERS
+    initialSection: SettingsSection = SettingsSection.PROVIDERS,
+    updateUiState: AppUpdateUiState = AppUpdateUiState(),
+    onCheckForUpdates: () -> Unit = {},
+    onOpenUpdateDialog: () -> Unit = {},
+    onOpenReleasesInBrowser: (String) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val colors = GeminiTheme.colors
@@ -120,6 +126,7 @@ fun SettingsScreen(
                 ) {
                     SettingsSection.entries.forEach { section ->
                         val selected = section == activeSection
+                        val showDot = section == SettingsSection.PROFILE && updateUiState.hasBadge
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
@@ -129,13 +136,26 @@ fun SettingsScreen(
                                 .clickable { activeSection = section }
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
-                            Text(
-                                text = section.label,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                ),
-                                color = if (selected) colors.accentPrimary else colors.textSecondary
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = section.label,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                    ),
+                                    color = if (selected) colors.accentPrimary else colors.textSecondary
+                                )
+                                if (showDot) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.statusDanger)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -208,7 +228,11 @@ fun SettingsScreen(
                     onSaveDisplayName = viewModel::updateDisplayName,
                     onUpdateAvatar = viewModel::updateAvatar,
                     onShowMessage = viewModel::showStatusMessage,
-                    onUpdateGeneration = viewModel::updateGeneration
+                    onUpdateGeneration = viewModel::updateGeneration,
+                    updateUiState = updateUiState,
+                    onCheckForUpdates = onCheckForUpdates,
+                    onOpenUpdateDialog = onOpenUpdateDialog,
+                    onOpenReleasesInBrowser = onOpenReleasesInBrowser
                 )
 
                 SettingsSection.GENERATION -> GenerationSettingsSection(

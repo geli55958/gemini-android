@@ -79,6 +79,7 @@ fun NavigationDrawerScreen(
     onDeleteConversation: (ConversationSummary) -> Unit,
     onOpenSettings: () -> Unit,
     onNewChat: () -> Unit,
+    hasUpdateBadge: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val colors = GeminiTheme.colors
@@ -421,19 +422,31 @@ fun NavigationDrawerScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Bottom-left circular elevated Settings button (48dp)
-                Surface(
-                    onClick = onOpenSettings,
-                    shape = CircleShape,
-                    color = colors.bgFloatingPill,
-                    shadowElevation = 5.dp,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.Settings,
-                            contentDescription = "设置",
-                            tint = colors.textPrimary,
-                            modifier = Modifier.size(24.dp)
+                Box(modifier = Modifier.size(48.dp)) {
+                    Surface(
+                        onClick = onOpenSettings,
+                        shape = CircleShape,
+                        color = colors.bgFloatingPill,
+                        shadowElevation = 5.dp,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = "设置",
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                    if (hasUpdateBadge) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 4.dp, end = 4.dp)
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(colors.statusDanger)
                         )
                     }
                 }

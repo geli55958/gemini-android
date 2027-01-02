@@ -1,6 +1,7 @@
 package com.geminidesktop.android.di
 
 import android.content.Context
+import com.geminidesktop.android.BuildConfig
 import com.geminidesktop.android.data.api.GeminiChatRequest
 import com.geminidesktop.android.data.api.GeminiChatTurn
 import com.geminidesktop.android.data.api.GeminiClient
@@ -29,7 +30,12 @@ import com.geminidesktop.android.data.storage.BlobStore
 import com.geminidesktop.android.data.storage.LocalRepository
 import com.geminidesktop.android.data.storage.SearchEngine
 import com.geminidesktop.android.data.storage.SecretVault
+import com.geminidesktop.android.data.update.ApkDownloadManager
+import com.geminidesktop.android.data.update.FileUpdateStateStore
+import com.geminidesktop.android.data.update.OkHttpUpdateHttpClient
 import com.geminidesktop.android.domain.model.AppSettings
+import com.geminidesktop.android.domain.update.GitHubReleaseChecker
+import com.geminidesktop.android.domain.util.AppClock
 import com.geminidesktop.android.domain.model.Conversation
 import com.geminidesktop.android.domain.model.MemoryEntry
 import com.geminidesktop.android.domain.model.Notebook
@@ -49,10 +55,12 @@ import java.io.File
 class AppContainer(
     private val dataRootDir: File,
     val secretVault: SecretVault = AndroidKeystoreSecretVault(File(dataRootDir, "secrets.enc.json")),
-    private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val cacheRootDir: File = File(dataRootDir, "cache")
 ) {
     constructor(context: Context) : this(
-        dataRootDir = File(context.filesDir, "gemini_android_data")
+        dataRootDir = File(context.filesDir, "gemini_android_data"),
+        cacheRootDir = context.cacheDir
     )
 
     val blobStore: BlobStore = BlobStore(dataRootDir)
@@ -99,6 +107,26 @@ class AppContainer(
     val fileIngestionService: FileIngestionService = FileIngestionService(fileBlobStoreBridge)
 
     private val sharedHttpClient = GeminiClient.defaultHttpClient()
+
+    val updatesCacheDir: File = File(cacheRootDir, "updates")
+
+    val updateStateStore: FileUpdateStateStore = FileUpdateStateStore(
+        stateFile = File(dataRootDir, "update_check_state.json")
+    )
+
+    val updateHttpClient: OkHttpUpdateHttpClient = OkHttpUpdateHttpClient(sharedHttpClient)
+
+    val releaseChecker: GitHubReleaseChecker = GitHubReleaseChecker(
+        httpClient = updateHttpClient,
+        stateStore = updateStateStore,
+        nowEpochMs = { AppClock.nowEpochMillis() }
+    )
+
+    val apkDownloadManager: ApkDownloadManager = ApkDownloadManager(
+        baseClient = sharedHttpClient,
+        updatesDir = updatesCacheDir,
+        appVersion = BuildConfig.VERSION_NAME
+    )
 
     val cnHttpClient: CnHttpClient = CnHttpClient()
 

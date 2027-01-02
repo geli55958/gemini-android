@@ -60,6 +60,7 @@ import androidx.core.content.FileProvider
 import com.geminidesktop.android.data.files.FileIngestionService
 import com.geminidesktop.android.data.files.ingestUri
 import com.geminidesktop.android.data.storage.BlobStore
+import com.geminidesktop.android.data.update.ApkInstaller
 import com.geminidesktop.android.domain.util.AppClock
 import com.geminidesktop.android.domain.model.Attachment
 import com.geminidesktop.android.domain.model.ConversationSummary
@@ -90,6 +91,8 @@ import com.geminidesktop.android.ui.search.SearchScreen
 import com.geminidesktop.android.ui.settings.SettingsScreen
 import com.geminidesktop.android.ui.theme.GeminiAndroidTheme
 import com.geminidesktop.android.ui.theme.GeminiTheme
+import com.geminidesktop.android.ui.update.AppUpdateDialog
+import com.geminidesktop.android.viewmodel.AppUpdateViewModel
 import com.geminidesktop.android.viewmodel.ChatViewModel
 import com.geminidesktop.android.viewmodel.NotebookViewModel
 import com.geminidesktop.android.viewmodel.SearchViewModel
@@ -131,6 +134,7 @@ fun GeminiApp(
     notebookViewModel: NotebookViewModel,
     searchViewModel: SearchViewModel,
     settingsViewModel: SettingsViewModel,
+    updateViewModel: AppUpdateViewModel,
     fileIngestionService: FileIngestionService,
     blobStore: BlobStore,
     demoDirective: DemoUiDirective? = null,
@@ -139,12 +143,30 @@ fun GeminiApp(
     val uiState by viewModel.uiState.collectAsState()
     val nbState by notebookViewModel.uiState.collectAsState()
     val settingsUiState by settingsViewModel.uiState.collectAsState()
+    val updateUiState by updateViewModel.uiState.collectAsState()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val haptics = rememberGeminiHaptics()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val fileProviderAuthority = remember(context) { "${context.packageName}.fileprovider" }
+
+    val launchApkInstall: (File) -> Unit = { apkFile ->
+        ApkInstaller.launchInstall(context, apkFile).onFailure { err ->
+            updateViewModel.reportInstallLaunchFailure(
+                "拉起系统安装器失败：${err.message ?: "请稍后重试"}"
+            )
+        }
+    }
+
+    val unknownSourcesPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        updateViewModel.onInstallPermissionReturned(
+            canRequestPackageInstalls = ApkInstaller.canRequestPackageInstalls(context),
+            onLaunchInstall = launchApkInstall
+        )
+    }
 
     var activeOverlay by remember { mutableStateOf(AppOverlay.NONE) }
     val effectiveSettings = if (activeOverlay == AppOverlay.SETTINGS) {
@@ -417,6 +439,7 @@ fun GeminiApp(
                         },
                         onDeleteConversation = { deletingConversation = it },
                         onOpenSettings = { openSettings() },
+                        hasUpdateBadge = updateUiState.hasBadge,
                         onNewChat = {
                             if (activeNotebook != null) {
                                 notebookViewModel.closeNotebook()
@@ -866,7 +889,17 @@ fun GeminiApp(
         if (activeOverlay == AppOverlay.SETTINGS) {
             SettingsScreen(
                 viewModel = settingsViewModel,
-                onBack = { closeOverlay() }
+                onBack = { closeOverlay() },
+                updateUiState = updateUiState,
+                onCheckForUpdates = { updateViewModel.checkForUpdatesManually() },
+                onOpenUpdateDialog = { updateViewModel.openUpdateDialog() },
+                onOpenReleasesInBrowser = { url ->
+                    if (!ApkInstaller.openUrlInBrowser(context, url)) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("无法打开浏览器，请手动访问 GitHub Releases")
+                        }
+                    }
+                }
             )
         }
 
@@ -1103,6 +1136,39 @@ fun GeminiApp(
                     deletingNotebook = null
                 },
                 onDismiss = { deletingNotebook = null }
+            )
+        }
+
+        val availableUpdate = updateUiState.availableUpdate
+        if (updateUiState.showUpdateDialog && availableUpdate != null) {
+            AppUpdateDialog(
+                uiState = updateUiState,
+                release = availableUpdate,
+                onUpdateNow = {
+                    updateViewModel.startDownloadOrInstall(
+                        canRequestPackageInstalls = { ApkInstaller.canRequestPackageInstalls(context) },
+                        onLaunchInstall = launchApkInstall
+                    )
+                },
+                onRequestInstallPermission = {
+                    runCatching {
+                        unknownSourcesPermissionLauncher.launch(
+                            ApkInstaller.createUnknownAppSourcesSettingsIntent(context)
+                        )
+                    }.onFailure {
+                        updateViewModel.reportInstallLaunchFailure("无法打开系统安装权限设置，请在系统设置中手动授权。")
+                    }
+                },
+                onCancelDownload = { updateViewModel.cancelDownload() },
+                onLater = { updateViewModel.dismissUpdateDialog() },
+                onIgnoreVersion = { updateViewModel.ignoreAvailableVersion() },
+                onOpenInBrowser = { url ->
+                    if (!ApkInstaller.openUrlInBrowser(context, url)) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("无法打开浏览器，请手动访问 GitHub Releases")
+                        }
+                    }
+                }
             )
         }
     }

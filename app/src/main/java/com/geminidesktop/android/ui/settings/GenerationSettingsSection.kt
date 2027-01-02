@@ -28,9 +28,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.geminidesktop.android.domain.model.GenerationDefaults
 import com.geminidesktop.android.domain.model.ThinkingMode
+import com.geminidesktop.android.domain.util.NumberFormatting
 import com.geminidesktop.android.ui.chat.ThinkingModeSelectorGrid
 import com.geminidesktop.android.ui.theme.GeminiTheme
-import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
@@ -86,7 +86,7 @@ fun GenerationSettingsSection(
                             color = colors.textPrimary
                         )
                         Text(
-                            text = String.format(Locale.US, "%.2f", tempSlider),
+                            text = NumberFormatting.formatDecimal(tempSlider, 2),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.accentPrimary
                         )
@@ -115,7 +115,7 @@ fun GenerationSettingsSection(
                             color = colors.textPrimary
                         )
                         Text(
-                            text = String.format(Locale.US, "%.2f", topPSlider),
+                            text = NumberFormatting.formatDecimal(topPSlider, 2),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.accentPrimary
                         )

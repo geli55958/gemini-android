@@ -20,6 +20,7 @@ import com.geminidesktop.android.domain.protocol.ResolvedBranchItem
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import com.geminidesktop.android.domain.util.AppClock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -101,7 +102,7 @@ class StreamManager(
         cancelStream(params.requestId)
 
         val job = scope.launch {
-            val streamStartMs = System.currentTimeMillis()
+            val streamStartMs = AppClock.nowEpochMillis()
             var thinkingStartMs: Long? = null
             var thinkingEndMs: Long? = null
             var textStartMs: Long? = null
@@ -287,7 +288,7 @@ class StreamManager(
                 }
 
                 upstreamFlow.collect { event ->
-                    val now = System.currentTimeMillis()
+                    val now = AppClock.nowEpochMillis()
                     when (event) {
                         is StreamChunkEvent.ThinkingDelta -> {
                             if (thinkingStartMs == null) thinkingStartMs = now
@@ -330,7 +331,7 @@ class StreamManager(
                 }
 
                 if (!terminalEmitted) {
-                    val now = System.currentTimeMillis()
+                    val now = AppClock.nowEpochMillis()
                     val computedThinking = thinkingStartMs?.let { s ->
                         ((thinkingEndMs ?: now) - s).coerceAtLeast(0L)
                     }
@@ -346,7 +347,7 @@ class StreamManager(
                 }
             } catch (ce: CancellationException) {
                 if (!terminalEmitted) {
-                    val now = System.currentTimeMillis()
+                    val now = AppClock.nowEpochMillis()
                     val computedThinking = thinkingStartMs?.let { s ->
                         ((thinkingEndMs ?: now) - s).coerceAtLeast(0L)
                     }

@@ -2,8 +2,7 @@ package com.geminidesktop.android.data.search.cn
 
 import com.geminidesktop.android.domain.model.CnEngineId
 import com.geminidesktop.android.domain.model.EngineFailureClass
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
+import com.geminidesktop.android.domain.util.AppClock
 import java.util.concurrent.ConcurrentHashMap
 
 data class CooldownEntry(
@@ -20,7 +19,7 @@ data class CooldownEntry(
  * Mirrors `dsh-free-search` `lib/cooldown.js` semantics in a lightweight thread-safe in-memory form.
  */
 class CooldownStore(
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = AppClock::nowEpochMillis
 ) {
     private val entries = ConcurrentHashMap<CnEngineId, CooldownEntry>()
 
@@ -98,7 +97,7 @@ class CooldownStore(
             option = RegexOption.IGNORE_CASE
         )
 
-        fun parseRetryAfterMs(rawHeader: String?, nowMs: Long = System.currentTimeMillis()): Long? {
+        fun parseRetryAfterMs(rawHeader: String?, nowMs: Long = AppClock.nowEpochMillis()): Long? {
             val raw = rawHeader?.trim().orEmpty()
             if (raw.isEmpty()) return null
 
@@ -116,13 +115,9 @@ class CooldownStore(
             }
 
             // RFC 1123 HTTP-date fallback (e.g. "Wed, 21 Oct 2026 07:28:00 GMT")
-            return runCatching {
-                val targetMs = ZonedDateTime.parse(raw, DateTimeFormatter.RFC_1123_DATE_TIME)
-                    .toInstant()
-                    .toEpochMilli()
-                val delta = targetMs - nowMs
-                if (delta <= 0L) null else delta.coerceIn(MIN_COOLDOWN_MS, MAX_COOLDOWN_MS)
-            }.getOrNull()
+            val targetMs = AppClock.parseRfc1123EpochMillis(raw) ?: return null
+            val delta = targetMs - nowMs
+            return if (delta <= 0L) null else delta.coerceIn(MIN_COOLDOWN_MS, MAX_COOLDOWN_MS)
         }
 
         private fun Long.saturatingMultiply(other: Long): Long {

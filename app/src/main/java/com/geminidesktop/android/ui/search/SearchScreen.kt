@@ -67,11 +67,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.geminidesktop.android.domain.model.SearchHit
 import com.geminidesktop.android.domain.model.SearchHitKind
 import com.geminidesktop.android.domain.model.SearchScope
+import com.geminidesktop.android.domain.util.AppClock
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import com.geminidesktop.android.viewmodel.SearchViewModel
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 fun SearchScreen(
@@ -508,7 +506,7 @@ private fun buildHighlightedText(
 
 private fun formatRelativeTime(timestampMs: Long): String {
     if (timestampMs <= 0L) return ""
-    val diffMs = (System.currentTimeMillis() - timestampMs).coerceAtLeast(0L)
+    val diffMs = (AppClock.nowEpochMillis() - timestampMs).coerceAtLeast(0L)
     val minutes = diffMs / 60_000L
     val hours = minutes / 60L
     val days = hours / 24L
@@ -517,6 +515,6 @@ private fun formatRelativeTime(timestampMs: Long): String {
         minutes < 60L -> "${minutes}分钟前"
         hours < 24L -> "${hours}小时前"
         days < 7L -> "${days}天前"
-        else -> SimpleDateFormat("MM/dd", Locale.getDefault()).format(Date(timestampMs))
+        else -> AppClock.formatMonthDayLocal(timestampMs)
     }
 }

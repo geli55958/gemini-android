@@ -3,17 +3,19 @@ package com.geminidesktop.android.data.search.cn.providers
 import com.geminidesktop.android.data.search.cn.BotWallDetector
 import com.geminidesktop.android.data.search.cn.CnHttpClient
 import com.geminidesktop.android.domain.model.CnEngineId
+import com.geminidesktop.android.domain.util.AppClock
+import com.geminidesktop.android.domain.util.LenientJsonParser
+import com.geminidesktop.android.domain.util.NumberFormatting
+import com.geminidesktop.android.domain.util.optInt
+import com.geminidesktop.android.domain.util.optJsonObject
+import com.geminidesktop.android.domain.util.optString
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.Cookie
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import org.json.JSONObject
 import java.io.IOException
 import java.net.URLEncoder
 import java.security.MessageDigest
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 
 data class BiliSessionMaterial(
     val mixinKey: String?,
@@ -28,12 +30,12 @@ data class BiliSessionMaterial(
  * (`Asia/Shanghai`) so normal searches pay zero extra roundtrips after the first daily warmup.
  */
 class BiliWbiSigner(
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = AppClock::nowEpochMillis
 ) {
     private val mutex = Mutex()
 
     @Volatile
-    private var cachedDay: LocalDate? = null
+    private var cachedDay: String? = null
 
     @Volatile
     private var buvidSeeded: Boolean = false
@@ -98,7 +100,7 @@ class BiliWbiSigner(
         }
 
         if (!response.isSuccessful) return null
-        val json = runCatching { JSONObject(response.body) }.getOrNull() ?: return null
+        val json = LenientJsonParser.parseObjectOrNull(response.body) ?: return null
         val code = json.optInt("code", -1)
         val riskVerdict = BotWallDetector.inspectBilibiliJson(code, json.optString("message"))
         if (riskVerdict.blocked) {
@@ -106,7 +108,7 @@ class BiliWbiSigner(
         }
         if (code != 0) return null
 
-        val data = json.optJSONObject("data") ?: return null
+        val data = json.optJsonObject("data") ?: return null
         val b3 = data.optString("b_3").trim()
         val b4 = data.optString("b_4").trim()
         val expiresAt = clock() + 24 * 60 * 60 * 1000L
@@ -161,7 +163,7 @@ class BiliWbiSigner(
         }
 
         if (!response.isSuccessful) return BiliSessionMaterial(mixinKey = null)
-        val json = runCatching { JSONObject(response.body) }.getOrNull() ?: return BiliSessionMaterial(null)
+        val json = LenientJsonParser.parseObjectOrNull(response.body) ?: return BiliSessionMaterial(null)
         val code = json.optInt("code", -1)
         // Note: guest `/nav` normally returns code = -101 ("账号未登录") while still providing `data.wbi_img`.
         val riskVerdict = BotWallDetector.inspectBilibiliJson(code, json.optString("message"))
@@ -169,7 +171,7 @@ class BiliWbiSigner(
             return BiliSessionMaterial(mixinKey = null, botWallReason = riskVerdict.reason)
         }
 
-        val wbiImg = json.optJSONObject("data")?.optJSONObject("wbi_img")
+        val wbiImg = json.optJsonObject("data")?.optJsonObject("wbi_img")
             ?: return BiliSessionMaterial(mixinKey = null)
         val imgUrl = wbiImg.optString("img_url")
         val subUrl = wbiImg.optString("sub_url")
@@ -177,14 +179,13 @@ class BiliWbiSigner(
         return BiliSessionMaterial(mixinKey = derived)
     }
 
-    private fun currentCnDate(): LocalDate =
-        Instant.ofEpochMilli(clock()).atZone(CN_ZONE).toLocalDate()
+    private fun currentCnDate(): String =
+        AppClock.formatCnIsoDateFromEpochMillis(clock())
 
     companion object {
         private const val SPI_URL = "https://api.bilibili.com/x/frontend/finger/spi"
         private const val NAV_URL = "https://api.bilibili.com/x/web-interface/nav"
         private val API_ORIGIN_URL = "https://api.bilibili.com/".toHttpUrl()
-        private val CN_ZONE: ZoneId = ZoneId.of("Asia/Shanghai")
 
         val BILI_HEADERS: Map<String, String> = mapOf(
             "Referer" to "https://www.bilibili.com",
@@ -215,7 +216,7 @@ class BiliWbiSigner(
         fun signQuery(
             params: Map<String, String>,
             mixinKey: String,
-            wtsSeconds: Long = System.currentTimeMillis() / 1000L
+            wtsSeconds: Long = AppClock.nowEpochSeconds()
         ): String {
             val sorted = sortedMapOf<String, String>()
             params.forEach { (k, v) ->
@@ -243,11 +244,7 @@ class BiliWbiSigner(
 
         private fun md5Hex(input: String): String {
             val digest = MessageDigest.getInstance("MD5").digest(input.toByteArray(Charsets.UTF_8))
-            val sb = StringBuilder(digest.size * 2)
-            for (b in digest) {
-                sb.append(String.format("%02x", b.toInt() and 0xFF))
-            }
-            return sb.toString()
+            return NumberFormatting.toHexLower(digest)
         }
     }
 }

@@ -1,8 +1,5 @@
 package com.geminidesktop.android.data.files
 
-import android.content.ContentResolver
-import android.net.Uri
-import android.provider.OpenableColumns
 import com.geminidesktop.android.data.files.parsers.DocxParser
 import com.geminidesktop.android.data.files.parsers.ParseResult
 import com.geminidesktop.android.data.files.parsers.PdfTextExtractor
@@ -15,11 +12,12 @@ import com.geminidesktop.android.domain.model.AttachmentExtractionStatus
 import com.geminidesktop.android.domain.model.AttachmentKind
 import com.geminidesktop.android.domain.model.AttachmentMetadata
 import com.geminidesktop.android.domain.model.Limits
+import com.geminidesktop.android.domain.util.AppClock
+import com.geminidesktop.android.domain.util.AppIdGenerator
+import com.geminidesktop.android.domain.util.NumberFormatting
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
-import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
-import java.util.UUID
 
 /**
  * Storage abstraction bridged to [com.geminidesktop.android.data.storage.BlobStore]
@@ -49,7 +47,7 @@ class FileIngestionService(
         bytes: ByteArray,
         fileName: String,
         providedMimeType: String? = null,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = AppClock.nowEpochMillis()
     ): Attachment {
         if (bytes.size.toLong() > Limits.MAX_ATTACHMENT_SIZE_BYTES) {
             throw IllegalArgumentException(
@@ -134,7 +132,7 @@ class FileIngestionService(
         val charCount = extractedText.length
 
         return Attachment(
-            id = "att_${UUID.randomUUID()}",
+            id = "att_${AppIdGenerator.randomUuid()}",
             blobSha256 = sha256,
             name = cleanName,
             extension = extension,
@@ -157,7 +155,7 @@ class FileIngestionService(
         inputStream: InputStream,
         fileName: String,
         providedMimeType: String? = null,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = AppClock.nowEpochMillis()
     ): Attachment {
         val bytes = readStreamBounded(inputStream, Limits.MAX_ATTACHMENT_SIZE_BYTES, fileName)
         return ingestBytes(
@@ -168,38 +166,11 @@ class FileIngestionService(
         )
     }
 
-    suspend fun ingestUri(
-        contentResolver: ContentResolver,
-        uri: Uri,
-        fallbackName: String? = null,
-        nowMillis: Long = System.currentTimeMillis()
-    ): Attachment {
-        val resolvedName = queryDisplayName(contentResolver, uri)
-            ?: fallbackName?.takeIf { it.isNotBlank() }
-            ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
-            ?: "attachment"
-        val resolvedMime = try {
-            contentResolver.getType(uri)
-        } catch (_: Throwable) {
-            null
-        }
-        val stream = contentResolver.openInputStream(uri)
-            ?: throw IllegalStateException("Unable to open input stream for URI: $uri")
-        return stream.use { input ->
-            ingestStream(
-                inputStream = input,
-                fileName = resolvedName,
-                providedMimeType = resolvedMime,
-                nowMillis = nowMillis
-            )
-        }
-    }
-
     suspend fun ingestTextSnippet(
         text: String,
         title: String = "snippet.txt",
         languageExtension: String = "txt",
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = AppClock.nowEpochMillis()
     ): Attachment {
         val ext = languageExtension.trim().lowercase().ifEmpty { "txt" }
         val normalizedTitle = title.trim().ifEmpty { "snippet.$ext" }
@@ -208,7 +179,7 @@ class FileIngestionService(
         } else {
             normalizedTitle
         }
-        val bytes = text.toByteArray(StandardCharsets.UTF_8)
+        val bytes = text.encodeToByteArray()
         return ingestBytes(
             bytes = bytes,
             fileName = fileName,
@@ -239,34 +210,10 @@ class FileIngestionService(
         return out.toByteArray()
     }
 
-    private fun queryDisplayName(contentResolver: ContentResolver, uri: Uri): String? {
-        return try {
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                        if (idx >= 0) cursor.getString(idx) else null
-                    } else {
-                        null
-                    }
-                }
-        } catch (_: Throwable) {
-            null
-        }
-    }
-
     companion object {
         fun sha256Hex(bytes: ByteArray): String {
             val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-            val hex = StringBuilder(digest.size * 2)
-            for (b in digest) {
-                val v = b.toInt() and 0xFF
-                hex.append(HEX_CHARS[v ushr 4])
-                hex.append(HEX_CHARS[v and 0x0F])
-            }
-            return hex.toString()
+            return NumberFormatting.toHexLower(digest)
         }
-
-        private const val HEX_CHARS = "0123456789abcdef"
     }
 }

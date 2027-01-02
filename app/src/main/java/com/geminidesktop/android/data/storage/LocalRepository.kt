@@ -19,11 +19,12 @@ import com.geminidesktop.android.domain.model.ProviderConfig
 import com.geminidesktop.android.domain.model.ProviderProtocol
 import com.geminidesktop.android.domain.model.SourceMessageRef
 import com.geminidesktop.android.domain.model.ThinkingPolicy
+import com.geminidesktop.android.domain.util.AppClock
+import com.geminidesktop.android.domain.util.AppIdGenerator
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import java.io.File
-import java.util.UUID
 
 @Serializable
 private data class ProvidersFile(
@@ -129,7 +130,7 @@ class LocalRepository(
         clearApiKey: Boolean = false
     ): ProviderConfig = mutex.withLock {
         ensureDirs()
-        val now = System.currentTimeMillis()
+        val now = AppClock.nowEpochMillis()
         val keyRef = provider.apiKeyRef.ifBlank { "provider_${provider.id}" }
 
         if (clearApiKey) {
@@ -239,8 +240,8 @@ class LocalRepository(
         providerId: String? = null,
         modelId: String? = null,
         systemPromptOverride: String? = null,
-        id: String = UUID.randomUUID().toString(),
-        nowMs: Long = System.currentTimeMillis()
+        id: String = AppIdGenerator.randomUuid(),
+        nowMs: Long = AppClock.nowEpochMillis()
     ): Conversation = mutex.withLock {
         ensureDirs()
         val conversation = Conversation(
@@ -282,7 +283,7 @@ class LocalRepository(
         ensureDirs()
         val existing = AtomicFileStore.readJsonOrNull<Conversation>(conversationFile(id))
             ?: return@withLock null
-        val updated = transform(existing).copy(updatedAt = System.currentTimeMillis())
+        val updated = transform(existing).copy(updatedAt = AppClock.nowEpochMillis())
         saveConversationLocked(updated)
     }
 
@@ -300,7 +301,7 @@ class LocalRepository(
                 saveNotebookLocked(
                     nb.copy(
                         conversationIds = nb.conversationIds.filterNot { it == id },
-                        updatedAt = System.currentTimeMillis()
+                        updatedAt = AppClock.nowEpochMillis()
                     )
                 )
             }
@@ -318,7 +319,7 @@ class LocalRepository(
             ?: return@withLock null
         val updated = existing.copy(
             messages = existing.messages + message,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = AppClock.nowEpochMillis()
         )
         saveConversationLocked(updated)
     }
@@ -340,7 +341,7 @@ class LocalRepository(
                 val newVersions = msg.versions.map { ver ->
                     if (ver.id == versionId) {
                         changed = true
-                        transform(ver).copy(updatedAt = System.currentTimeMillis())
+                        transform(ver).copy(updatedAt = AppClock.nowEpochMillis())
                     } else {
                         ver
                     }
@@ -349,7 +350,7 @@ class LocalRepository(
             }
         }
         if (!changed) return@withLock existing
-        saveConversationLocked(existing.copy(messages = newMessages, updatedAt = System.currentTimeMillis()))
+        saveConversationLocked(existing.copy(messages = newMessages, updatedAt = AppClock.nowEpochMillis()))
     }
 
     suspend fun addVersion(
@@ -373,7 +374,7 @@ class LocalRepository(
             }
         }
         if (!changed) return@withLock null
-        saveConversationLocked(existing.copy(messages = newMessages, updatedAt = System.currentTimeMillis()))
+        saveConversationLocked(existing.copy(messages = newMessages, updatedAt = AppClock.nowEpochMillis()))
     }
 
     suspend fun switchVersion(
@@ -395,7 +396,7 @@ class LocalRepository(
             }
         }
         if (!changed) return@withLock null
-        saveConversationLocked(existing.copy(messages = newMessages, updatedAt = System.currentTimeMillis()))
+        saveConversationLocked(existing.copy(messages = newMessages, updatedAt = AppClock.nowEpochMillis()))
     }
 
     suspend fun deleteMessage(conversationId: String, messageId: String): Conversation? = mutex.withLock {
@@ -404,7 +405,7 @@ class LocalRepository(
             ?: return@withLock null
         val newMessages = existing.messages.filterNot { it.id == messageId }
         if (newMessages.size == existing.messages.size) return@withLock existing
-        saveConversationLocked(existing.copy(messages = newMessages, updatedAt = System.currentTimeMillis()))
+        saveConversationLocked(existing.copy(messages = newMessages, updatedAt = AppClock.nowEpochMillis()))
     }
 
     private fun saveConversationLocked(conversation: Conversation): Conversation {
@@ -487,8 +488,8 @@ class LocalRepository(
         icon: String = "book-open",
         color: String? = null,
         description: String = "",
-        id: String = UUID.randomUUID().toString(),
-        nowMs: Long = System.currentTimeMillis()
+        id: String = AppIdGenerator.randomUuid(),
+        nowMs: Long = AppClock.nowEpochMillis()
     ): Notebook = mutex.withLock {
         ensureDirs()
         val notebook = Notebook(
@@ -516,7 +517,7 @@ class LocalRepository(
         ensureDirs()
         val existing = AtomicFileStore.readJsonOrNull<Notebook>(notebookFile(id))
             ?: return@withLock null
-        val updated = transform(existing).copy(updatedAt = System.currentTimeMillis())
+        val updated = transform(existing).copy(updatedAt = AppClock.nowEpochMillis())
         saveNotebookLocked(updated)
     }
 
@@ -537,7 +538,7 @@ class LocalRepository(
         val nb = AtomicFileStore.readJsonOrNull<Notebook>(notebookFile(notebookId)) ?: return@withLock null
         val updated = nb.copy(
             sources = nb.sources + source.copy(notebookId = notebookId),
-            updatedAt = System.currentTimeMillis()
+            updatedAt = AppClock.nowEpochMillis()
         )
         saveNotebookLocked(updated)
     }
@@ -550,7 +551,7 @@ class LocalRepository(
         ensureDirs()
         val nb = AtomicFileStore.readJsonOrNull<Notebook>(notebookFile(notebookId)) ?: return@withLock null
         var changed = false
-        val now = System.currentTimeMillis()
+        val now = AppClock.nowEpochMillis()
         val newSources = nb.sources.map { src ->
             if (src.id == sourceId) {
                 changed = true
@@ -571,7 +572,7 @@ class LocalRepository(
         ensureDirs()
         val nb = AtomicFileStore.readJsonOrNull<Notebook>(notebookFile(notebookId)) ?: return@withLock null
         var changed = false
-        val now = System.currentTimeMillis()
+        val now = AppClock.nowEpochMillis()
         val newSources = nb.sources.map { src ->
             if (src.id == sourceId) {
                 changed = true
@@ -592,7 +593,7 @@ class LocalRepository(
         val newNotes = nb.notes.map { note ->
             if (note.promotedSourceId == sourceId) note.copy(promotedSourceId = null) else note
         }
-        saveNotebookLocked(nb.copy(sources = newSources, notes = newNotes, updatedAt = System.currentTimeMillis()))
+        saveNotebookLocked(nb.copy(sources = newSources, notes = newNotes, updatedAt = AppClock.nowEpochMillis()))
     }
 
     // -------------------------------------------------------------------------
@@ -605,8 +606,8 @@ class LocalRepository(
         content: String,
         origin: NotebookNoteOrigin = NotebookNoteOrigin.MANUAL,
         sourceMessageRef: SourceMessageRef? = null,
-        id: String = UUID.randomUUID().toString(),
-        nowMs: Long = System.currentTimeMillis()
+        id: String = AppIdGenerator.randomUuid(),
+        nowMs: Long = AppClock.nowEpochMillis()
     ): Pair<Notebook, NotebookNote>? = mutex.withLock {
         ensureDirs()
         val nb = AtomicFileStore.readJsonOrNull<Notebook>(notebookFile(notebookId)) ?: return@withLock null
@@ -632,7 +633,7 @@ class LocalRepository(
         ensureDirs()
         val nb = AtomicFileStore.readJsonOrNull<Notebook>(notebookFile(notebookId)) ?: return@withLock null
         var changed = false
-        val now = System.currentTimeMillis()
+        val now = AppClock.nowEpochMillis()
         val newNotes = nb.notes.map { note ->
             if (note.id == noteId) {
                 changed = true
@@ -650,7 +651,7 @@ class LocalRepository(
         val nb = AtomicFileStore.readJsonOrNull<Notebook>(notebookFile(notebookId)) ?: return@withLock null
         val newNotes = nb.notes.filterNot { it.id == noteId }
         if (newNotes.size == nb.notes.size) return@withLock nb
-        saveNotebookLocked(nb.copy(notes = newNotes, updatedAt = System.currentTimeMillis()))
+        saveNotebookLocked(nb.copy(notes = newNotes, updatedAt = AppClock.nowEpochMillis()))
     }
 
     suspend fun promoteToSource(
@@ -660,7 +661,7 @@ class LocalRepository(
         ensureDirs()
         val nb = AtomicFileStore.readJsonOrNull<Notebook>(notebookFile(notebookId)) ?: return@withLock null
         val note = nb.notes.firstOrNull { it.id == noteId } ?: return@withLock null
-        val now = System.currentTimeMillis()
+        val now = AppClock.nowEpochMillis()
 
         val existingSourceId = note.promotedSourceId
         val existingSource = existingSourceId?.let { sid -> nb.sources.firstOrNull { it.id == sid } }
@@ -675,7 +676,7 @@ class LocalRepository(
             )
         } else {
             NotebookSource(
-                id = UUID.randomUUID().toString(),
+                id = AppIdGenerator.randomUuid(),
                 notebookId = notebookId,
                 origin = NotebookSourceOrigin.NOTE,
                 title = note.title,
@@ -707,7 +708,7 @@ class LocalRepository(
         val nb = AtomicFileStore.readJsonOrNull<Notebook>(notebookFile(notebookId)) ?: return@withLock null
         val note = nb.notes.firstOrNull { it.id == noteId } ?: return@withLock null
         val sourceId = note.promotedSourceId ?: return@withLock nb
-        val now = System.currentTimeMillis()
+        val now = AppClock.nowEpochMillis()
         var changed = false
         val newSources = nb.sources.map { src ->
             if (src.id == sourceId) {
@@ -809,11 +810,11 @@ class LocalRepository(
         content: String,
         category: MemoryCategory = MemoryCategory.FACT,
         sourceConversationId: String? = null,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = AppClock.nowEpochMillis()
     ): MemoryEntry = mutex.withLock {
         ensureDirs()
         val entry = MemoryEntry(
-            id = "mem_${UUID.randomUUID().toString().replace("-", "").take(12)}",
+            id = "mem_${AppIdGenerator.randomUuid().replace("-", "").take(12)}",
             category = category,
             content = content.trim(),
             enabled = true,
@@ -831,7 +832,7 @@ class LocalRepository(
         id: String,
         content: String,
         category: MemoryCategory,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = AppClock.nowEpochMillis()
     ): MemoryEntry? = mutex.withLock {
         ensureDirs()
         val current = loadMemoriesLocked().toMutableList()
@@ -855,7 +856,7 @@ class LocalRepository(
         val old = current[idx]
         val updated = old.copy(
             enabled = enabled ?: !old.enabled,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = AppClock.nowEpochMillis()
         )
         current[idx] = updated
         saveMemoriesLocked(current)

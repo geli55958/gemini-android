@@ -58,7 +58,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.geminidesktop.android.data.files.FileIngestionService
+import com.geminidesktop.android.data.files.ingestUri
 import com.geminidesktop.android.data.storage.BlobStore
+import com.geminidesktop.android.domain.util.AppClock
 import com.geminidesktop.android.domain.model.Attachment
 import com.geminidesktop.android.domain.model.ConversationSummary
 import com.geminidesktop.android.domain.model.NotebookSummary
@@ -290,7 +292,7 @@ fun GeminiApp(
     fun launchCameraCapture() {
         runCatching {
             val cameraDir = File(context.cacheDir, "camera").apply { mkdirs() }
-            val photoFile = File(cameraDir, "capture_${System.currentTimeMillis()}.jpg")
+            val photoFile = File(cameraDir, "capture_${AppClock.nowEpochMillis()}.jpg")
             val uri = FileProvider.getUriForFile(context, fileProviderAuthority, photoFile)
             pendingCameraUri = uri
             cameraLauncher.launch(uri)

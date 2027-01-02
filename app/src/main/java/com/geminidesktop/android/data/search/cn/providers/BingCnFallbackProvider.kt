@@ -7,13 +7,13 @@ import com.geminidesktop.android.data.search.cn.ProviderResult
 import com.geminidesktop.android.domain.model.CnEngineId
 import com.geminidesktop.android.domain.model.CnSearchHit
 import com.geminidesktop.android.domain.model.EngineFailureClass
+import com.geminidesktop.android.domain.util.AppBase64
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.io.IOException
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
-import java.util.Base64
 
 /**
  * Bing China fallback search provider (`cn.bing.com/search`, default Top 4).
@@ -162,10 +162,7 @@ class BingCnFallbackProvider(
                     ?.let { URLDecoder.decode(it, "UTF-8") }
                     ?: return url
                 val b64 = if (uParam.startsWith("a1")) uParam.substring(2) else uParam
-                val standard = b64.replace('-', '+').replace('_', '/')
-                val pad = (4 - standard.length % 4) % 4
-                val padded = standard + "=".repeat(pad)
-                val decoded = String(Base64.getDecoder().decode(padded), Charsets.UTF_8)
+                val decoded = String(AppBase64.decodeUrlSafe(b64), Charsets.UTF_8)
                 if (decoded.startsWith("http://", ignoreCase = true) ||
                     decoded.startsWith("https://", ignoreCase = true)
                 ) {

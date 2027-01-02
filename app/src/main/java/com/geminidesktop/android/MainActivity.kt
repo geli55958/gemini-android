@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
+import com.geminidesktop.android.data.files.ingestUri
 import com.geminidesktop.android.domain.model.Attachment
 import com.geminidesktop.android.ui.DebugDemoSeeder
 import com.geminidesktop.android.ui.DemoUiDirective

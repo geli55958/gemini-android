@@ -7,14 +7,18 @@ import com.geminidesktop.android.data.search.cn.ProviderResult
 import com.geminidesktop.android.domain.model.CnEngineId
 import com.geminidesktop.android.domain.model.CnSearchHit
 import com.geminidesktop.android.domain.model.EngineFailureClass
-import org.json.JSONArray
-import org.json.JSONObject
+import com.geminidesktop.android.domain.util.AppClock
+import com.geminidesktop.android.domain.util.LenientJsonParser
+import com.geminidesktop.android.domain.util.optInt
+import com.geminidesktop.android.domain.util.optJsonArray
+import com.geminidesktop.android.domain.util.optJsonObject
+import com.geminidesktop.android.domain.util.optLong
+import com.geminidesktop.android.domain.util.optString
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import org.jsoup.Jsoup
 import java.io.IOException
 import java.net.URLEncoder
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * Bilibili public search provider (default Top 3).
@@ -26,7 +30,7 @@ class BilibiliProvider(
     private val http: CnHttpClient,
     private val signer: BiliWbiSigner = BiliWbiSigner(),
     override val defaultLimit: Int = DEFAULT_LIMIT,
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = AppClock::nowEpochMillis
 ) : CnSearchProvider {
 
     override val id: CnEngineId = CnEngineId.BILIBILI
@@ -82,7 +86,7 @@ class BilibiliProvider(
     }
 
     internal fun parseJson(rawJson: String, limit: Int = defaultLimit): ProviderResult {
-        val root = runCatching { JSONObject(rawJson) }.getOrNull()
+        val root = LenientJsonParser.parseObjectOrNull(rawJson)
             ?: return ProviderResult.Error(EngineFailureClass.PARSE_ERROR, "bilibili invalid JSON")
 
         val code = root.optInt("code", Int.MIN_VALUE)
@@ -99,7 +103,7 @@ class BilibiliProvider(
             )
         }
 
-        val sections = root.optJSONObject("data")?.optJSONArray("result")
+        val sections = root.optJsonObject("data")?.optJsonArray("result")
             ?: return ProviderResult.Success(emptyList())
 
         val hits = ArrayList<CnSearchHit>(limit)
@@ -116,22 +120,22 @@ class BilibiliProvider(
     }
 
     private fun collectFromSections(
-        sections: JSONArray,
+        sections: JsonArray,
         preferredType: String,
         limit: Int,
         out: MutableList<CnSearchHit>,
         seenUrls: MutableSet<String>
     ) {
-        for (i in 0 until sections.length()) {
+        for (sectionElem in sections) {
             if (out.size >= limit) return
-            val section = sections.optJSONObject(i) ?: continue
+            val section = sectionElem as? JsonObject ?: continue
             val sectionType = section.optString("result_type")
             if (!sectionType.equals(preferredType, ignoreCase = true)) continue
-            val items = section.optJSONArray("data") ?: continue
+            val items = section.optJsonArray("data") ?: continue
 
-            for (j in 0 until items.length()) {
+            for (itemElem in items) {
                 if (out.size >= limit) return
-                val item = items.optJSONObject(j) ?: continue
+                val item = itemElem as? JsonObject ?: continue
                 val hit = parseItem(item) ?: continue
                 if (seenUrls.add(hit.url)) {
                     out.add(hit)
@@ -140,7 +144,7 @@ class BilibiliProvider(
         }
     }
 
-    private fun parseItem(item: JSONObject): CnSearchHit? {
+    private fun parseItem(item: JsonObject): CnSearchHit? {
         val bvid = item.optString("bvid").trim()
         val rawUrl = item.optString("arcurl").trim()
         val standardUrl = when {
@@ -181,7 +185,7 @@ class BilibiliProvider(
     }
 
     private fun formatEpochSeconds(epochSeconds: Long): String =
-        Instant.ofEpochSecond(epochSeconds).atZone(CN_ZONE).format(DATE_FMT)
+        AppClock.formatCnIsoDateFromEpochSeconds(epochSeconds)
 
     companion object {
         const val DEFAULT_LIMIT = 3
@@ -189,7 +193,5 @@ class BilibiliProvider(
         private const val WBI_SEARCH_URL = "https://api.bilibili.com/x/web-interface/wbi/search/all/v2"
         private val BVID_REGEX = Regex("^BV[0-9A-Za-z]{6,}$")
         private val WHITESPACE_REGEX = Regex("\\s+")
-        private val CN_ZONE: ZoneId = ZoneId.of("Asia/Shanghai")
-        private val DATE_FMT: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
     }
 }

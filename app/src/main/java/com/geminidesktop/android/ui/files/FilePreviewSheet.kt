@@ -85,12 +85,12 @@ import androidx.core.content.FileProvider
 import com.geminidesktop.android.domain.model.Attachment
 import com.geminidesktop.android.domain.model.AttachmentExtractionStatus
 import com.geminidesktop.android.domain.model.AttachmentKind
+import com.geminidesktop.android.domain.util.NumberFormatting
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -751,12 +751,7 @@ private fun buildMetadataSubtitle(attachment: Attachment): String {
     return parts.joinToString(" · ")
 }
 
-private fun formatDurationMs(ms: Int): String {
-    val totalSec = (ms / 1000).coerceAtLeast(0)
-    val min = totalSec / 60
-    val sec = totalSec % 60
-    return String.format(Locale.US, "%02d:%02d", min, sec)
-}
+private fun formatDurationMs(ms: Int): String = NumberFormatting.formatDurationMmSs(ms)
 
 private fun openFileExternally(
     context: Context,

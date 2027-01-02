@@ -1,7 +1,5 @@
 package com.geminidesktop.android.ui.chat
 
-import android.content.Context
-import android.content.Intent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -31,14 +29,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import com.geminidesktop.android.data.search.cn.CnEngineDiagnostics
 import com.geminidesktop.android.domain.model.CnSearchHit
 import com.geminidesktop.android.ui.theme.GeminiTheme
@@ -55,7 +53,7 @@ fun CnSourcesCard(
 ) {
     val colors = GeminiTheme.colors
     var expanded by remember(sources) { mutableStateOf(false) }
-    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
 
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -106,7 +104,7 @@ fun CnSourcesCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { openExternalUrl(context, hit.url) }
+                            .clickable { openExternalUrl(uriHandler, hit.url) }
                             .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -159,7 +157,7 @@ fun CnSourcesCard(
     }
 }
 
-internal fun openExternalUrl(context: Context, rawUrl: String) {
+internal fun openExternalUrl(uriHandler: UriHandler, rawUrl: String) {
     val trimmed = rawUrl.trim()
     if (!trimmed.startsWith("http://", ignoreCase = true) &&
         !trimmed.startsWith("https://", ignoreCase = true)
@@ -167,9 +165,6 @@ internal fun openExternalUrl(context: Context, rawUrl: String) {
         return
     }
     runCatching {
-        val intent = Intent(Intent.ACTION_VIEW, trimmed.toUri()).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
+        uriHandler.openUri(trimmed)
     }
 }

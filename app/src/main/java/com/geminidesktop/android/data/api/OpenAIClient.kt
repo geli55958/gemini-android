@@ -15,8 +15,9 @@ import com.geminidesktop.android.domain.protocol.ResolvedBranchItem
 import com.geminidesktop.android.domain.protocol.SseParser
 import com.geminidesktop.android.domain.protocol.ThinkTagParser
 import com.geminidesktop.android.domain.protocol.UrlNormalizer
+import com.geminidesktop.android.domain.util.AppBase64
+import com.geminidesktop.android.domain.util.AppClock
 import java.io.IOException
-import java.util.Base64
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -207,7 +208,7 @@ class OpenAIClient(
 
                     val sseParser = SseParser()
                     val thinkTagParser = ThinkTagParser()
-                    val streamStartMs = System.currentTimeMillis()
+                    val streamStartMs = AppClock.nowEpochMillis()
                     var thinkingStartMs: Long? = null
                     var thinkingEndMs: Long? = null
                     var textStartMs: Long? = null
@@ -215,7 +216,7 @@ class OpenAIClient(
 
                     suspend fun emitThinking(delta: String) {
                         if (delta.isEmpty()) return
-                        val now = System.currentTimeMillis()
+                        val now = AppClock.nowEpochMillis()
                         if (thinkingStartMs == null) thinkingStartMs = now
                         thinkingEndMs = now
                         if (currentPhase != StreamPhase.THINKING) {
@@ -227,7 +228,7 @@ class OpenAIClient(
 
                     suspend fun emitText(delta: String) {
                         if (delta.isEmpty()) return
-                        val now = System.currentTimeMillis()
+                        val now = AppClock.nowEpochMillis()
                         if (textStartMs == null) {
                             textStartMs = now
                             if (thinkingStartMs != null && thinkingEndMs == null) {
@@ -329,7 +330,7 @@ class OpenAIClient(
                         emitText(flushedThink.textDelta)
                     }
 
-                    val endMs = System.currentTimeMillis()
+                    val endMs = AppClock.nowEpochMillis()
                     val thinkingDuration = thinkingStartMs?.let { start ->
                         ((thinkingEndMs ?: endMs) - start).coerceAtLeast(0L)
                     }
@@ -469,12 +470,12 @@ class OpenAIClient(
         apiKey: String? = null,
         customHeaders: Map<String, String>? = null
     ): ConnectionTestResult = withContext(Dispatchers.IO) {
-        val startMs = System.currentTimeMillis()
+        val startMs = AppClock.nowEpochMillis()
         try {
             val url = UrlNormalizer.openAiModelsUrl(baseUrl)
             val httpRequest = buildGetRequest(url, apiKey, customHeaders)
             standardClient.newCall(httpRequest).execute().use { resp ->
-                val latency = (System.currentTimeMillis() - startMs).coerceAtLeast(0L)
+                val latency = (AppClock.nowEpochMillis() - startMs).coerceAtLeast(0L)
                 val bodyStr = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
                     val (code, msg) = normalizeHttpError(resp.code, bodyStr)
@@ -499,7 +500,7 @@ class OpenAIClient(
                 )
             }
         } catch (ioe: IOException) {
-            val latency = (System.currentTimeMillis() - startMs).coerceAtLeast(0L)
+            val latency = (AppClock.nowEpochMillis() - startMs).coerceAtLeast(0L)
             ConnectionTestResult(
                 ok = false,
                 latencyMs = latency,
@@ -507,7 +508,7 @@ class OpenAIClient(
                 errorCode = ERROR_NETWORK
             )
         } catch (t: Throwable) {
-            val latency = (System.currentTimeMillis() - startMs).coerceAtLeast(0L)
+            val latency = (AppClock.nowEpochMillis() - startMs).coerceAtLeast(0L)
             ConnectionTestResult(
                 ok = false,
                 latencyMs = latency,
@@ -559,7 +560,7 @@ class OpenAIClient(
                                     })
                                     textBuffer.setLength(0)
                                 }
-                                val b64 = Base64.getEncoder().encodeToString(resolved.bytes)
+                                val b64 = AppBase64.encodeToString(resolved.bytes)
                                 val mime = att.mimeType.ifBlank { "image/png" }
                                 contentParts.add(buildJsonObject {
                                     put("type", "image_url")

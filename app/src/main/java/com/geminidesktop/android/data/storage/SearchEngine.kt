@@ -6,6 +6,7 @@ import com.geminidesktop.android.domain.model.RecalledHistorySnippet
 import com.geminidesktop.android.domain.model.SearchHit
 import com.geminidesktop.android.domain.model.SearchHitKind
 import com.geminidesktop.android.domain.model.SearchScope
+import com.geminidesktop.android.domain.util.AppClock
 import kotlin.math.ln
 
 /**
@@ -206,7 +207,7 @@ class SearchEngine(
         excludeConversationId: String? = null,
         maxSnippets: Int = 4,
         maxTotalChars: Int = 2400,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = AppClock.nowEpochMillis()
     ): List<RecalledHistorySnippet> {
         val needle = query.trim()
         if (needle.length < 2 || maxSnippets <= 0 || maxTotalChars <= 0) return emptyList()

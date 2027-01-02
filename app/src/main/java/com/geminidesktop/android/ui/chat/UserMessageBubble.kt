@@ -72,10 +72,8 @@ import androidx.compose.ui.unit.sp
 import com.geminidesktop.android.domain.model.Attachment
 import com.geminidesktop.android.domain.model.AttachmentKind
 import com.geminidesktop.android.domain.model.Message
+import com.geminidesktop.android.domain.util.AppClock
 import com.geminidesktop.android.ui.theme.GeminiTheme
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 private val UserBubbleShape = RoundedCornerShape(24.dp)
 
@@ -119,7 +117,7 @@ fun UserMessageBubble(
     var showMenu by remember(message.id, version.id) { mutableStateOf(false) }
     var showSelectTextDialog by remember(message.id, version.id) { mutableStateOf(false) }
     val formattedTimestamp = remember(version.createdAt) {
-        SimpleDateFormat("yyyy年M月d日 HH:mm", Locale.CHINA).format(Date(version.createdAt))
+        AppClock.formatZhDateTimeLocal(version.createdAt)
     }
 
     Column(

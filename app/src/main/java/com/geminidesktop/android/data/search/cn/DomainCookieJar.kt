@@ -1,5 +1,6 @@
 package com.geminidesktop.android.data.search.cn
 
+import com.geminidesktop.android.domain.util.AppClock
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
@@ -15,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap
  * - Individual domain buckets can be wiped on anti-bot resets without disturbing other engines.
  */
 class DomainCookieJar(
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = AppClock::nowEpochMillis
 ) : CookieJar {
 
     private val buckets = ConcurrentHashMap<String, MutableMap<String, Cookie>>()

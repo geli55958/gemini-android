@@ -2,13 +2,13 @@ package com.geminidesktop.android.data.storage
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import com.geminidesktop.android.domain.util.AppBase64
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
-import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -70,8 +70,8 @@ class AndroidKeystoreSecretVault(
         val ciphertext = cipher.doFinal(trimmed.toByteArray(StandardCharsets.UTF_8))
 
         val record = EncryptedSecretRecord(
-            ivBase64 = Base64.getEncoder().encodeToString(iv),
-            ciphertextBase64 = Base64.getEncoder().encodeToString(ciphertext)
+            ivBase64 = AppBase64.encodeToString(iv),
+            ciphertextBase64 = AppBase64.encodeToString(ciphertext)
         )
         val envelope = loadEnvelopeLocked()
         val updated = envelope.copy(secrets = envelope.secrets + (keyRef to record))
@@ -82,8 +82,8 @@ class AndroidKeystoreSecretVault(
         val record = loadEnvelopeLocked().secrets[keyRef] ?: return@withLock null
         val secretKey = getExistingSecretKey() ?: return@withLock null
         return@withLock runCatching {
-            val iv = Base64.getDecoder().decode(record.ivBase64)
-            val ciphertext = Base64.getDecoder().decode(record.ciphertextBase64)
+            val iv = AppBase64.decode(record.ivBase64)
+            val ciphertext = AppBase64.decode(record.ciphertextBase64)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
             String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8)

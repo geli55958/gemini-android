@@ -7,13 +7,11 @@ import com.geminidesktop.android.data.search.cn.ProviderResult
 import com.geminidesktop.android.domain.model.CnEngineId
 import com.geminidesktop.android.domain.model.CnSearchHit
 import com.geminidesktop.android.domain.model.EngineFailureClass
+import com.geminidesktop.android.domain.util.AppClock
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.io.IOException
 import java.net.URLEncoder
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * Sogou WeChat article search provider (`weixin.sogou.com`, default Top 3).
@@ -180,14 +178,12 @@ class SogouWechatProvider(
         NO_RESULT_MARKERS.any { html.contains(it, ignoreCase = true) }
 
     private fun formatEpochSeconds(epochSeconds: Long): String =
-        Instant.ofEpochSecond(epochSeconds).atZone(CN_ZONE).format(DATE_FMT)
+        AppClock.formatCnIsoDateFromEpochSeconds(epochSeconds)
 
     companion object {
         const val DEFAULT_LIMIT = 3
         private const val ORIGIN = "https://weixin.sogou.com"
         private const val SEARCH_BASE_URL = "$ORIGIN/weixin"
-        private val CN_ZONE: ZoneId = ZoneId.of("Asia/Shanghai")
-        private val DATE_FMT: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
         private val TIME_CONVERT_REGEX = Regex("timeConvert\\(['\"]?(\\d{10})['\"]?\\)")
         private val NO_RESULT_MARKERS = listOf(
             "没有找到相关",

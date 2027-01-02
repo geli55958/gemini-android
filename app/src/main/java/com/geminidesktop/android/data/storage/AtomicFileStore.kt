@@ -1,5 +1,6 @@
 package com.geminidesktop.android.data.storage
 
+import com.geminidesktop.android.domain.util.AppIdGenerator
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
@@ -8,7 +9,6 @@ import java.io.FileOutputStream
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.util.UUID
 
 /**
  * Shared JSON configuration compatible with gemini-desktop (schemaVersion = 1).
@@ -30,7 +30,7 @@ object AtomicFileStore {
         if (parent != null && !parent.exists()) {
             parent.mkdirs()
         }
-        val tmp = File(parent, "${target.name}.${UUID.randomUUID()}.tmp")
+        val tmp = File(parent, "${target.name}.${AppIdGenerator.randomUuid()}.tmp")
         try {
             FileOutputStream(tmp).use { fos ->
                 fos.write(bytes)

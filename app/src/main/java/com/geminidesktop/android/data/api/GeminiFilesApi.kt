@@ -19,6 +19,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.geminidesktop.android.domain.util.AppClock
 import java.io.File
 import java.io.IOException
 
@@ -50,7 +51,7 @@ class GeminiFilesApi(
         private const val EXPIRY_SAFETY_MARGIN_MS = 60_000L
         private val JSON_MEDIA_TYPE = "application/json; charset=UTF-8".toMediaType()
 
-        fun isRefValid(ref: GeminiRemoteFileRef, nowMs: Long = System.currentTimeMillis()): Boolean {
+        fun isRefValid(ref: GeminiRemoteFileRef, nowMs: Long = AppClock.nowEpochMillis()): Boolean {
             return ref.expiresAt > nowMs + EXPIRY_SAFETY_MARGIN_MS
         }
 
@@ -91,7 +92,7 @@ class GeminiFilesApi(
             initial = uploaded,
             customHeaders = customHeaders
         )
-        val now = System.currentTimeMillis()
+        val now = AppClock.nowEpochMillis()
         GeminiRemoteFileRef(
             providerId = providerId,
             fileName = activeFile.name,
@@ -128,7 +129,7 @@ class GeminiFilesApi(
             initial = uploaded,
             customHeaders = customHeaders
         )
-        val now = System.currentTimeMillis()
+        val now = AppClock.nowEpochMillis()
         GeminiRemoteFileRef(
             providerId = providerId,
             fileName = activeFile.name,
@@ -229,11 +230,11 @@ class GeminiFilesApi(
         }
 
         val statusUrl = buildFileStatusUrl(baseUrl, initial.name)
-        val deadline = System.currentTimeMillis() + POLL_TIMEOUT_MS
+        val deadline = AppClock.nowEpochMillis() + POLL_TIMEOUT_MS
         var delayMs = INITIAL_POLL_DELAY_MS
         var latest = initial
 
-        while (System.currentTimeMillis() < deadline) {
+        while (AppClock.nowEpochMillis() < deadline) {
             delay(delayMs)
             delayMs = (delayMs * 2).coerceAtMost(MAX_POLL_DELAY_MS)
 

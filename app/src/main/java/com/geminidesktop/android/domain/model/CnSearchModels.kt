@@ -1,9 +1,16 @@
 package com.geminidesktop.android.domain.model
 
+import com.geminidesktop.android.domain.util.LenientJsonParser
+import com.geminidesktop.android.domain.util.optInt
+import com.geminidesktop.android.domain.util.optJsonArray
+import com.geminidesktop.android.domain.util.optLong
+import com.geminidesktop.android.domain.util.optString
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /**
  * Domestic blindspot search trigger mode. Default is [OFF].
@@ -102,7 +109,7 @@ data class EngineOutcomeSummary(
 
 /**
  * Persisted metadata for the collapsible domestic sources card on an assistant message.
- * Supports both kotlinx.serialization (primary persistence) and `org.json` interop helpers.
+ * Uses pure-Kotlin `kotlinx.serialization.json` for both primary persistence and lenient JSON helpers.
  */
 @Serializable
 data class CnSearchMeta(
@@ -112,37 +119,46 @@ data class CnSearchMeta(
     val outcomes: List<EngineOutcomeSummary> = emptyList()
 ) {
     fun toJson(): String {
-        val root = JSONObject()
-            .put("query", query)
-            .put("durationMs", durationMs)
-
-        val hitsArray = JSONArray()
-        hits.forEach { hit ->
-            val obj = JSONObject()
-                .put("engine", hit.engine.wire)
-                .put("title", hit.title)
-                .put("url", hit.url)
-                .put("snippet", hit.snippet)
-                .put("publishedHint", hit.publishedHint)
-            if (hit.sourceName.isNotBlank()) {
-                obj.put("sourceName", hit.sourceName)
-            }
-            hitsArray.put(obj)
+        val root = buildJsonObject {
+            put("query", query)
+            put("durationMs", durationMs)
+            put(
+                "hits",
+                buildJsonArray {
+                    hits.forEach { hit ->
+                        add(
+                            buildJsonObject {
+                                put("engine", hit.engine.wire)
+                                put("title", hit.title)
+                                put("url", hit.url)
+                                put("snippet", hit.snippet)
+                                put("publishedHint", hit.publishedHint)
+                                if (hit.sourceName.isNotBlank()) {
+                                    put("sourceName", hit.sourceName)
+                                }
+                            }
+                        )
+                    }
+                }
+            )
+            put(
+                "outcomes",
+                buildJsonArray {
+                    outcomes.forEach { item ->
+                        add(
+                            buildJsonObject {
+                                put("engine", item.engine.wire)
+                                put("count", item.count)
+                                put("failureClass", item.failureClass.wire)
+                                if (!item.reason.isNullOrBlank()) {
+                                    put("reason", item.reason)
+                                }
+                            }
+                        )
+                    }
+                }
+            )
         }
-        root.put("hits", hitsArray)
-
-        val outcomesArray = JSONArray()
-        outcomes.forEach { item ->
-            val obj = JSONObject()
-                .put("engine", item.engine.wire)
-                .put("count", item.count)
-                .put("failureClass", item.failureClass.wire)
-            if (!item.reason.isNullOrBlank()) {
-                obj.put("reason", item.reason)
-            }
-            outcomesArray.put(obj)
-        }
-        root.put("outcomes", outcomesArray)
         return root.toString()
     }
 
@@ -150,14 +166,14 @@ data class CnSearchMeta(
         fun fromJson(raw: String): CnSearchMeta? {
             if (raw.isBlank()) return null
             return runCatching {
-                val root = JSONObject(raw)
+                val root = LenientJsonParser.parseObjectOrNull(raw) ?: return null
                 val query = root.optString("query")
                 val durationMs = root.optLong("durationMs", 0L)
-                val hitsArray = root.optJSONArray("hits")
+                val hitsArray = root.optJsonArray("hits")
                 val hits = ArrayList<CnSearchHit>()
                 if (hitsArray != null) {
-                    for (i in 0 until hitsArray.length()) {
-                        val obj = hitsArray.optJSONObject(i) ?: continue
+                    for (element in hitsArray) {
+                        val obj = element as? JsonObject ?: continue
                         val engine = CnEngineId.fromWire(obj.optString("engine")) ?: continue
                         val url = obj.optString("url")
                         val title = obj.optString("title")
@@ -174,11 +190,11 @@ data class CnSearchMeta(
                         )
                     }
                 }
-                val outcomesArray = root.optJSONArray("outcomes")
+                val outcomesArray = root.optJsonArray("outcomes")
                 val outcomes = ArrayList<EngineOutcomeSummary>()
                 if (outcomesArray != null) {
-                    for (i in 0 until outcomesArray.length()) {
-                        val obj = outcomesArray.optJSONObject(i) ?: continue
+                    for (element in outcomesArray) {
+                        val obj = element as? JsonObject ?: continue
                         val engine = CnEngineId.fromWire(obj.optString("engine")) ?: continue
                         outcomes.add(
                             EngineOutcomeSummary(

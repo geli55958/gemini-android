@@ -45,12 +45,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import java.io.BufferedOutputStream
+import com.geminidesktop.android.data.files.JvmZipArchiveWriter
+import com.geminidesktop.android.data.files.ZipArchiveWriter
+import com.geminidesktop.android.data.files.ZipTextEntry
+import com.geminidesktop.android.domain.util.AppClock
+import com.geminidesktop.android.domain.util.AppIdGenerator
 import java.io.File
-import java.io.FileOutputStream
-import java.util.UUID
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 data class NotebookStreamingState(
     val phase: StreamPhase = StreamPhase.IDLE,
@@ -94,7 +94,8 @@ data class NotebookUiState(
  */
 class NotebookViewModel(
     private val repository: LocalRepository,
-    private val streamManager: StreamManager
+    private val streamManager: StreamManager,
+    private val zipWriter: ZipArchiveWriter = JvmZipArchiveWriter
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(NotebookUiState())
@@ -320,10 +321,10 @@ class NotebookViewModel(
     fun addFileSource(attachment: Attachment, title: String? = null) {
         val nbId = _uiState.value.activeNotebook?.id ?: return
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
+            val now = AppClock.nowEpochMillis()
             val textLen = attachment.extractedTextPreview?.length ?: 0
             val source = NotebookSource(
-                id = UUID.randomUUID().toString(),
+                id = AppIdGenerator.randomUuid(),
                 notebookId = nbId,
                 origin = NotebookSourceOrigin.FILE,
                 title = title?.trim()?.takeIf { it.isNotEmpty() } ?: attachment.name,
@@ -353,9 +354,9 @@ class NotebookViewModel(
         val cleanTitle = title.trim().ifEmpty { "文本来源" }
 
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
+            val now = AppClock.nowEpochMillis()
             val source = NotebookSource(
-                id = UUID.randomUUID().toString(),
+                id = AppIdGenerator.randomUuid(),
                 notebookId = nbId,
                 origin = NotebookSourceOrigin.TEXT,
                 title = cleanTitle,
@@ -470,7 +471,7 @@ class NotebookViewModel(
         }
 
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
+            val now = AppClock.nowEpochMillis()
             val conversation = state.activeConversation ?: withContext(Dispatchers.IO) {
                 repository.createConversation(
                     title = "${nb.title} · 对话",
@@ -481,8 +482,8 @@ class NotebookViewModel(
             }
 
             val parentItem = BranchResolver.resolveActiveBranch(conversation.messages).lastOrNull()
-            val userVersionId = UUID.randomUUID().toString()
-            val userMessageId = UUID.randomUUID().toString()
+            val userVersionId = AppIdGenerator.randomUuid()
+            val userMessageId = AppIdGenerator.randomUuid()
             val userMessage = Message(
                 id = userMessageId,
                 conversationId = conversation.id,
@@ -502,8 +503,8 @@ class NotebookViewModel(
                 createdAt = now
             )
 
-            val assistantVersionId = UUID.randomUUID().toString()
-            val assistantMessageId = UUID.randomUUID().toString()
+            val assistantVersionId = AppIdGenerator.randomUuid()
+            val assistantMessageId = AppIdGenerator.randomUuid()
             val assistantMessage = Message(
                 id = assistantMessageId,
                 conversationId = conversation.id,
@@ -531,7 +532,7 @@ class NotebookViewModel(
             } ?: return@launch
 
             val reloadedNb = withContext(Dispatchers.IO) { repository.getNotebook(nb.id) }
-            val requestId = UUID.randomUUID().toString()
+            val requestId = AppIdGenerator.randomUuid()
 
             _uiState.update { s ->
                 s.copy(
@@ -600,8 +601,8 @@ class NotebookViewModel(
         val modelId = state.activeModelId ?: return
 
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            val newVersionId = UUID.randomUUID().toString()
+            val now = AppClock.nowEpochMillis()
+            val newVersionId = AppIdGenerator.randomUuid()
             val newVersion = MessageVersion(
                 id = newVersionId,
                 content = "",
@@ -615,7 +616,7 @@ class NotebookViewModel(
                 repository.addVersion(conv.id, assistantMessageId, newVersion, setActive = true)
             } ?: return@launch
 
-            val requestId = UUID.randomUUID().toString()
+            val requestId = AppIdGenerator.randomUuid()
             _uiState.update { s ->
                 s.copy(
                     activeConversation = updated,
@@ -974,33 +975,29 @@ class NotebookViewModel(
                     _uiState.value.activeNotebook
                 } ?: error("未找到要导出的笔记本")
 
-                outputFile.parentFile?.mkdirs()
-                ZipOutputStream(BufferedOutputStream(FileOutputStream(outputFile))).use { zos ->
-                    fun writeEntry(name: String, text: String) {
-                        zos.putNextEntry(ZipEntry(name))
-                        zos.write(text.toByteArray(Charsets.UTF_8))
-                        zos.closeEntry()
-                    }
-
-                    writeEntry("notebook.md", buildNotebookMarkdown(nb))
-                    writeEntry("metadata.json", exportJson.encodeToString(nb))
-
-                    nb.sources.forEachIndexed { idx, src ->
-                        val safeName = sanitizeFilename("${idx + 1}_${src.title}")
-                        val body = src.inlineText
-                            ?: src.attachment?.extractedTextPreview
-                            ?: "(二进制附件: ${src.attachment?.name.orEmpty()})"
-                        writeEntry("sources/$safeName.md", "# ${src.title}\n\n$body\n")
-                    }
-
-                    nb.notes.forEachIndexed { idx, note ->
-                        val safeName = sanitizeFilename("${idx + 1}_${note.title}")
-                        writeEntry("notes/$safeName.md", "# ${note.title}\n\n${note.content}\n")
-                    }
-                }
+                val entries = buildNotebookZipEntries(nb)
+                zipWriter.writeTextEntriesToFile(outputFile, entries)
                 outputFile
             }
         }
+
+    internal fun buildNotebookZipEntries(nb: Notebook): List<ZipTextEntry> = buildList {
+        add(ZipTextEntry("notebook.md", buildNotebookMarkdown(nb)))
+        add(ZipTextEntry("metadata.json", exportJson.encodeToString(nb)))
+
+        nb.sources.forEachIndexed { idx, src ->
+            val safeName = sanitizeFilename("${idx + 1}_${src.title}")
+            val body = src.inlineText
+                ?: src.attachment?.extractedTextPreview
+                ?: "(二进制附件: ${src.attachment?.name.orEmpty()})"
+            add(ZipTextEntry("sources/$safeName.md", "# ${src.title}\n\n$body\n"))
+        }
+
+        nb.notes.forEachIndexed { idx, note ->
+            val safeName = sanitizeFilename("${idx + 1}_${note.title}")
+            add(ZipTextEntry("notes/$safeName.md", "# ${note.title}\n\n${note.content}\n"))
+        }
+    }
 
     private fun buildNotebookMarkdown(nb: Notebook): String = buildString {
         appendLine("# ${nb.title}")

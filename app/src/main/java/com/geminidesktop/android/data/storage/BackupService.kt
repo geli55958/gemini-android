@@ -2,6 +2,7 @@ package com.geminidesktop.android.data.storage
 
 import com.geminidesktop.android.domain.model.Limits
 import com.geminidesktop.android.domain.model.WorkspaceBackupArchive
+import com.geminidesktop.android.domain.util.AppClock
 
 enum class BackupImportMode {
     MERGE,
@@ -24,7 +25,7 @@ class BackupService(
     private val repository: LocalRepository
 ) {
 
-    suspend fun exportArchive(nowMs: Long = System.currentTimeMillis()): WorkspaceBackupArchive {
+    suspend fun exportArchive(nowMs: Long = AppClock.nowEpochMillis()): WorkspaceBackupArchive {
         val settings = repository.getSettings()
         val providers = repository.listProviders().map { provider ->
             provider.copy(
@@ -47,7 +48,7 @@ class BackupService(
         )
     }
 
-    suspend fun exportJson(nowMs: Long = System.currentTimeMillis()): String {
+    suspend fun exportJson(nowMs: Long = AppClock.nowEpochMillis()): String {
         val archive = exportArchive(nowMs)
         return AppJson.encodeToString(WorkspaceBackupArchive.serializer(), archive)
     }

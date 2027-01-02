@@ -32,12 +32,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.geminidesktop.android.data.storage.BackupImportMode
+import com.geminidesktop.android.domain.util.AppClock
+import com.geminidesktop.android.domain.util.NumberFormatting
 import com.geminidesktop.android.ui.theme.GeminiTheme
 import com.geminidesktop.android.viewmodel.StorageStats
 import java.nio.charset.StandardCharsets
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -151,7 +150,7 @@ fun DataStorageSection(
 
                 Button(
                     onClick = {
-                        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                        val stamp = AppClock.formatBackupStampLocal()
                         exportLauncher.launch("gemini-backup-$stamp.json")
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -295,11 +294,4 @@ private fun StatCell(label: String, value: String) {
     }
 }
 
-private fun formatBytes(bytes: Long): String {
-    if (bytes < 1024L) return "$bytes B"
-    val kb = bytes / 1024.0
-    if (kb < 1024.0) return String.format(Locale.US, "%.1f KB", kb)
-    val mb = kb / 1024.0
-    if (mb < 1024.0) return String.format(Locale.US, "%.1f MB", mb)
-    return String.format(Locale.US, "%.2f GB", mb / 1024.0)
-}
+private fun formatBytes(bytes: Long): String = NumberFormatting.formatFileSize(bytes)

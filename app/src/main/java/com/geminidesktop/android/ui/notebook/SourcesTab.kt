@@ -573,8 +573,5 @@ fun SourcePreviewSheet(
     }
 }
 
-internal fun formatCompactNumber(value: Int): String = when {
-    value >= 10_000 -> String.format("%.1f万", value / 10_000.0)
-    value >= 1_000 -> String.format("%.1fk", value / 1_000.0)
-    else -> value.toString()
-}
+internal fun formatCompactNumber(value: Int): String =
+    com.geminidesktop.android.domain.util.NumberFormatting.formatCompactZh(value)

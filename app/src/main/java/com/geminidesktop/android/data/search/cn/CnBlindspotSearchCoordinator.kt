@@ -8,6 +8,7 @@ import com.geminidesktop.android.data.search.cn.providers.ToutiaoProvider
 import com.geminidesktop.android.domain.model.CnEngineId
 import com.geminidesktop.android.domain.model.CnSearchSettings
 import com.geminidesktop.android.domain.model.EngineFailureClass
+import com.geminidesktop.android.domain.util.AppClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -40,7 +41,7 @@ class CnBlindspotSearchCoordinator(
     private val totalTimeoutMs: Long = DEFAULT_TOTAL_TIMEOUT_MS,
     private val minFallbackRemainingMs: Long = DEFAULT_MIN_FALLBACK_REMAINING_MS,
     private val maxContextChars: Int = SearchContextFormatter.MAX_CONTEXT_CHARS,
-    private val clock: () -> Long = System::currentTimeMillis,
+    private val clock: () -> Long = AppClock::nowEpochMillis,
     private val onResetHook: (() -> Unit)? = null
 ) {
     constructor(

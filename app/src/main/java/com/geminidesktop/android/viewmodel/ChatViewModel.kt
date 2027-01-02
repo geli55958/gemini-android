@@ -43,12 +43,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import com.geminidesktop.android.domain.util.AppClock
+import com.geminidesktop.android.domain.util.AppIdGenerator
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.UUID
 
 data class ErrorBannerState(
     val message: String,
@@ -301,7 +302,7 @@ class ChatViewModel(
 
     fun renameModel(providerId: String, modelId: String, customDisplayName: String?) {
         val normalized = customDisplayName?.trim()?.takeIf { it.isNotEmpty() }
-        val now = System.currentTimeMillis()
+        val now = AppClock.nowEpochMillis()
         _uiState.update { state ->
             state.copy(
                 providers = state.providers.map { provider ->
@@ -524,7 +525,7 @@ class ChatViewModel(
         }
 
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
+            val now = AppClock.nowEpochMillis()
             val isNewConversation = state.activeConversation == null
             var conversation = state.activeConversation ?: withContext(Dispatchers.IO) {
                 repository.createConversation(
@@ -537,8 +538,8 @@ class ChatViewModel(
             val currentBranch = BranchResolver.resolveActiveBranch(conversation.messages)
             val parentItem = currentBranch.lastOrNull()
 
-            val userMsgId = UUID.randomUUID().toString()
-            val userVerId = UUID.randomUUID().toString()
+            val userMsgId = AppIdGenerator.randomUuid()
+            val userVerId = AppIdGenerator.randomUuid()
             val userMessage = Message(
                 id = userMsgId,
                 conversationId = conversation.id,
@@ -559,8 +560,8 @@ class ChatViewModel(
                 createdAt = now
             )
 
-            val assistantMsgId = UUID.randomUUID().toString()
-            val assistantVerId = UUID.randomUUID().toString()
+            val assistantMsgId = AppIdGenerator.randomUuid()
+            val assistantVerId = AppIdGenerator.randomUuid()
             val assistantMessage = Message(
                 id = assistantMsgId,
                 conversationId = conversation.id,
@@ -623,10 +624,10 @@ class ChatViewModel(
         val modelId = state.activeModelId ?: return
 
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
+            val now = AppClock.nowEpochMillis()
             val targetMsg = conversation.messages.firstOrNull { it.id == messageId } ?: return@launch
             val prevAttachments = targetMsg.activeVersion().attachments
-            val newUserVersionId = UUID.randomUUID().toString()
+            val newUserVersionId = AppIdGenerator.randomUuid()
             val newUserVersion = MessageVersion(
                 id = newUserVersionId,
                 content = trimmed,
@@ -636,8 +637,8 @@ class ChatViewModel(
                 updatedAt = now
             )
 
-            val assistantMsgId = UUID.randomUUID().toString()
-            val assistantVerId = UUID.randomUUID().toString()
+            val assistantMsgId = AppIdGenerator.randomUuid()
+            val assistantVerId = AppIdGenerator.randomUuid()
             val assistantMessage = Message(
                 id = assistantMsgId,
                 conversationId = conversation.id,
@@ -700,7 +701,7 @@ class ChatViewModel(
         val modelId = state.activeModelId ?: return
 
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
+            val now = AppClock.nowEpochMillis()
             val parentAssistant = conversation.messages.firstOrNull { it.id == assistantMessageId }
             val previousAssistantMeta = parentAssistant?.activeVersion()?.cnSearchMeta
             val parentUserMsg = parentAssistant?.parentMessageId?.let { pid ->
@@ -713,7 +714,7 @@ class ChatViewModel(
             }
             val parentAlreadyHasApiContent = parentUserVer?.apiContent != null
 
-            val newVerId = UUID.randomUUID().toString()
+            val newVerId = AppIdGenerator.randomUuid()
             val newVersion = MessageVersion(
                 id = newVerId,
                 content = "",
@@ -831,7 +832,7 @@ class ChatViewModel(
         runCnPreSearch: Boolean = false
     ) {
         activePipelineJob?.cancel()
-        val requestId = UUID.randomUUID().toString()
+        val requestId = AppIdGenerator.randomUuid()
         _uiState.update {
             it.copy(
                 streamPhase = StreamPhase.CONNECTING,
@@ -1210,7 +1211,7 @@ class ChatViewModel(
                                     },
                                     thoughtSignature = signature ?: ver.thoughtSignature,
                                     usage = usage ?: ver.usage,
-                                    updatedAt = System.currentTimeMillis()
+                                    updatedAt = AppClock.nowEpochMillis()
                                 )
                             }
                         }

@@ -22,6 +22,7 @@ import com.geminidesktop.android.domain.model.ProviderProtocol
 import com.geminidesktop.android.domain.model.ThemeMode
 import com.geminidesktop.android.domain.model.ThinkingMode
 import com.geminidesktop.android.domain.model.UserProfile
+import com.geminidesktop.android.domain.util.AppClock
 
 data class DemoSeedResult(
     val scenario: String,
@@ -56,7 +57,7 @@ object DebugDemoSeeder {
     ): DemoSeedResult? {
         if (!BuildConfig.DEBUG) return null
         val scenario = scenarioRaw.trim().lowercase()
-        val now = System.currentTimeMillis()
+        val now = AppClock.nowEpochMillis()
 
         val themeMode = when (scenario) {
             "home_dark", "chat_dark" -> ThemeMode.DARK

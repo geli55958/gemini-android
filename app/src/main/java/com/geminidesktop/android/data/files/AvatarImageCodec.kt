@@ -8,14 +8,14 @@ import android.media.ExifInterface
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.geminidesktop.android.domain.util.AppBase64
 import java.io.ByteArrayOutputStream
-import java.util.Base64
 import kotlin.math.max
 import kotlin.math.min
 
 /**
  * Encodes, decodes, and caches local user avatars as compact `data:image/...;base64,...` strings.
- * Uses [java.util.Base64] so pure data-URL helpers run on both Android (`minSdk = 26`) and JVM tests.
+ * Uses [AppBase64] (`kotlin.io.encoding.Base64`) so pure data-URL helpers are KMP-clean.
  */
 object AvatarImageCodec {
 
@@ -46,7 +46,7 @@ object AvatarImageCodec {
     }
 
     fun formatDataUrl(mimeType: String, imageBytes: ByteArray): String {
-        val encoded = Base64.getEncoder().encodeToString(imageBytes)
+        val encoded = AppBase64.encodeToString(imageBytes)
         return "data:$mimeType;base64,$encoded"
     }
 
@@ -62,7 +62,7 @@ object AvatarImageCodec {
 
         val payload = dataUrl.substring(commaIndex + 1).filterNot { it.isWhitespace() }
         val bytes = runCatching {
-            Base64.getDecoder().decode(payload)
+            AppBase64.decode(payload)
         }.getOrNull() ?: return null
 
         if (bytes.isEmpty() || bytes.size > MAX_DECODED_BYTES) {

@@ -1,5 +1,6 @@
 package com.geminidesktop.android.data.storage
 
+import com.geminidesktop.android.domain.util.AppClock
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -80,7 +81,7 @@ class BlobStore(rootDir: File) {
         originalName: String,
         extractedText: String? = null,
         thumbnailBytes: ByteArray? = null,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = AppClock.nowEpochMillis()
     ): BlobEntry = mutex.withLock {
         ensureDirs()
         val hash = sha256Hex(bytes)

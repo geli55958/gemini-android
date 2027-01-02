@@ -41,8 +41,9 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.geminidesktop.android.domain.util.AppBase64
+import com.geminidesktop.android.domain.util.AppClock
 import java.io.IOException
-import java.util.Base64
 import java.util.concurrent.TimeUnit
 
 data class GeminiChatTurn(
@@ -286,7 +287,7 @@ class GeminiClient(
                             val text = part["text"]?.jsonPrimitive?.contentOrNull
                             val isThought = part["thought"]?.jsonPrimitive?.booleanOrNull == true
                             if (!text.isNullOrEmpty()) {
-                                val now = System.currentTimeMillis()
+                                val now = AppClock.nowEpochMillis()
                                 if (isThought) {
                                     if (thinkingStartMs == null) thinkingStartMs = now
                                     thinkingEndMs = now
@@ -336,7 +337,7 @@ class GeminiClient(
                         handleEventData(ev.data)
                     }
 
-                    val now = System.currentTimeMillis()
+                    val now = AppClock.nowEpochMillis()
                     val thinkingDuration = if (thinkingStartMs != null && thinkingEndMs != null) {
                         (thinkingEndMs!! - thinkingStartMs!!).coerceAtLeast(0L)
                     } else null
@@ -497,7 +498,7 @@ class GeminiClient(
         apiKey: String,
         customHeaders: Map<String, String>? = null
     ): GeminiConnectionTestResult = withContext(Dispatchers.IO) {
-        val startMs = System.currentTimeMillis()
+        val startMs = AppClock.nowEpochMillis()
         try {
             val models = listModels(
                 baseUrl = baseUrl,
@@ -506,20 +507,20 @@ class GeminiClient(
             )
             GeminiConnectionTestResult(
                 ok = true,
-                latencyMs = (System.currentTimeMillis() - startMs).coerceAtLeast(0L),
+                latencyMs = (AppClock.nowEpochMillis() - startMs).coerceAtLeast(0L),
                 modelCount = models.size
             )
         } catch (e: GeminiApiException) {
             GeminiConnectionTestResult(
                 ok = false,
-                latencyMs = (System.currentTimeMillis() - startMs).coerceAtLeast(0L),
+                latencyMs = (AppClock.nowEpochMillis() - startMs).coerceAtLeast(0L),
                 errorCode = e.errorCode,
                 errorMessage = e.message
             )
         } catch (e: IOException) {
             GeminiConnectionTestResult(
                 ok = false,
-                latencyMs = (System.currentTimeMillis() - startMs).coerceAtLeast(0L),
+                latencyMs = (AppClock.nowEpochMillis() - startMs).coerceAtLeast(0L),
                 errorCode = "PROVIDER_NETWORK_ERROR",
                 errorMessage = e.message ?: "Network error"
             )
@@ -631,7 +632,7 @@ class GeminiClient(
             } else {
                 val raw = readRawBytes(attachment)
                 if (raw != null && raw.size.toLong() <= Limits.GEMINI_INLINE_MAX_BYTES) {
-                    val encoded = Base64.getEncoder().encodeToString(raw)
+                    val encoded = AppBase64.encodeToString(raw)
                     return buildJsonObject {
                         putJsonObject("inlineData") {
                             put("mimeType", attachment.mimeType)

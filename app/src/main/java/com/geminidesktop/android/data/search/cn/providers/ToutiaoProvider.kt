@@ -7,14 +7,17 @@ import com.geminidesktop.android.data.search.cn.ProviderResult
 import com.geminidesktop.android.domain.model.CnEngineId
 import com.geminidesktop.android.domain.model.CnSearchHit
 import com.geminidesktop.android.domain.model.EngineFailureClass
-import org.json.JSONObject
+import com.geminidesktop.android.domain.util.AppClock
+import com.geminidesktop.android.domain.util.LenientJsonParser
+import com.geminidesktop.android.domain.util.optBoolean
+import com.geminidesktop.android.domain.util.optInt
+import com.geminidesktop.android.domain.util.optLong
+import com.geminidesktop.android.domain.util.optString
+import kotlinx.serialization.json.JsonObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.io.IOException
 import java.net.URLEncoder
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * Toutiao search provider (`so.toutiao.com`, default Top 3).
@@ -102,7 +105,7 @@ class ToutiaoProvider(
                 continue
             }
             cursor = objSlice.endExclusive
-            val obj = runCatching { JSONObject(objSlice.json) }.getOrNull() ?: continue
+            val obj = LenientJsonParser.parseObjectOrNull(objSlice.json) ?: continue
             val hit = parseJsonArticle(obj) ?: continue
             if (seenUrls.add(hit.url)) {
                 results.add(hit)
@@ -111,7 +114,7 @@ class ToutiaoProvider(
         return results
     }
 
-    private fun parseJsonArticle(obj: JSONObject): CnSearchHit? {
+    private fun parseJsonArticle(obj: JsonObject): CnSearchHit? {
         if (isPromotionalJson(obj)) return null
 
         val rawUrl = obj.optString("article_url").ifBlank { obj.optString("url") }.trim()
@@ -147,7 +150,7 @@ class ToutiaoProvider(
         )
     }
 
-    private fun isPromotionalJson(obj: JSONObject): Boolean {
+    private fun isPromotionalJson(obj: JsonObject): Boolean {
         if (obj.optBoolean("is_ad", false) || obj.optBoolean("isAd", false)) return true
         val adId = obj.optString("ad_id").trim()
         if (adId.isNotEmpty() && adId != "0" && adId != "null") return true
@@ -157,7 +160,7 @@ class ToutiaoProvider(
         return false
     }
 
-    private fun extractJsonPublished(obj: JSONObject): String {
+    private fun extractJsonPublished(obj: JsonObject): String {
         val datetime = obj.optString("datetime").trim()
         if (datetime.isNotEmpty()) return datetime.take(16)
 
@@ -316,7 +319,7 @@ class ToutiaoProvider(
             html.contains("so.toutiao.com", ignoreCase = true)
 
     private fun formatEpochSeconds(epochSeconds: Long): String =
-        Instant.ofEpochSecond(epochSeconds).atZone(CN_ZONE).format(DATE_FMT)
+        AppClock.formatCnIsoDateFromEpochSeconds(epochSeconds)
 
     companion object {
         const val DEFAULT_LIMIT = 3
@@ -333,7 +336,5 @@ class ToutiaoProvider(
             "snssdk.com/ad"
         )
         private val NO_RESULT_MARKERS = listOf("未找到相关", "没有找到相关", "暂无相关结果", "换个词试试")
-        private val CN_ZONE: ZoneId = ZoneId.of("Asia/Shanghai")
-        private val DATE_FMT: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
     }
 }

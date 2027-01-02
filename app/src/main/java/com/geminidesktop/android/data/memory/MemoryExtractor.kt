@@ -7,9 +7,10 @@ import com.geminidesktop.android.domain.model.MemoryEntry
 import com.geminidesktop.android.domain.model.ProviderConfig
 import com.geminidesktop.android.domain.model.ProviderProtocol
 import com.geminidesktop.android.domain.protocol.ThinkTagParser
+import com.geminidesktop.android.domain.util.AppClock
+import com.geminidesktop.android.domain.util.AppIdGenerator
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.util.UUID
 
 fun interface GeminiMemoryAdapter {
     suspend fun generateText(
@@ -140,7 +141,7 @@ class MemoryExtractor(
         existing: List<MemoryEntry>,
         operations: List<MemoryOperation>,
         conversationId: String?,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = AppClock.nowEpochMillis()
     ): MemoryExtractionResult {
         if (operations.isEmpty()) {
             return MemoryExtractionResult(updatedMemories = existing)
@@ -169,7 +170,7 @@ class MemoryExtractor(
                         mutable.add(
                             0,
                             MemoryEntry(
-                                id = "mem_${UUID.randomUUID().toString().replace("-", "").take(12)}",
+                                id = AppIdGenerator.shortId("mem"),
                                 category = parseCategory(op.category, fallback = MemoryCategory.FACT),
                                 content = content,
                                 enabled = true,

@@ -25,10 +25,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.geminidesktop.android.domain.model.AttachmentKind
+import com.geminidesktop.android.domain.util.NumberFormatting
 import com.geminidesktop.android.ui.theme.FileBadgeColorPair
 import com.geminidesktop.android.ui.theme.GeminiFileBadgeColors
 import com.geminidesktop.android.ui.theme.GeminiTheme
-import java.util.Locale
 
 private data class BadgeMeta(
     val icon: ImageVector,
@@ -92,12 +92,4 @@ fun FileTypeBadge(
 
 fun attachmentKindLabel(kind: AttachmentKind): String = badgeMetaFor(kind).label
 
-fun formatFileSize(bytes: Long): String {
-    if (bytes < 1024L) return "${bytes} B"
-    val kb = bytes / 1024.0
-    if (kb < 1024.0) return String.format(Locale.US, "%.1f KB", kb)
-    val mb = kb / 1024.0
-    if (mb < 1024.0) return String.format(Locale.US, "%.1f MB", mb)
-    val gb = mb / 1024.0
-    return String.format(Locale.US, "%.2f GB", gb)
-}
+fun formatFileSize(bytes: Long): String = NumberFormatting.formatFileSize(bytes)

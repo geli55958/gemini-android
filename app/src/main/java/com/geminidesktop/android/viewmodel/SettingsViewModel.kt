@@ -31,7 +31,8 @@ import com.geminidesktop.android.domain.model.ThemeMode
 import com.geminidesktop.android.domain.model.ThemeTone
 import com.geminidesktop.android.domain.model.UserProfile
 import com.geminidesktop.android.domain.model.snapBodyFontSizeSp
-import java.util.UUID
+import com.geminidesktop.android.domain.util.AppClock
+import com.geminidesktop.android.domain.util.AppIdGenerator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -134,9 +135,9 @@ class SettingsViewModel(
     fun saveProvider(input: SaveProviderInput) {
         viewModelScope.launch {
             runCatching {
-                val now = System.currentTimeMillis()
+                val now = AppClock.nowEpochMillis()
                 val existing = input.id?.let { id -> _uiState.value.providers.firstOrNull { it.id == id } }
-                val providerId = existing?.id ?: "prov_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+                val providerId = existing?.id ?: AppIdGenerator.shortId("prov")
                 val normalizedModels = input.models.map { model ->
                     model.copy(providerId = providerId)
                 }

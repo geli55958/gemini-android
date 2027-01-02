@@ -36,8 +36,8 @@ import com.geminidesktop.android.data.search.cn.CnEngineStatus
 import com.geminidesktop.android.domain.model.CnEngineId
 import com.geminidesktop.android.domain.model.CnSearchMode
 import com.geminidesktop.android.domain.model.CnSearchSettings
+import com.geminidesktop.android.domain.util.NumberFormatting
 import com.geminidesktop.android.ui.theme.GeminiTheme
-import java.util.Locale
 import kotlin.math.roundToLong
 
 @Composable
@@ -229,7 +229,7 @@ fun CnSearchSettingsSection(
                         color = colors.textPrimary
                     )
                     Text(
-                        text = String.format(Locale.US, "%.1f 秒", timeoutSlider / 1000f),
+                        text = "${NumberFormatting.formatDecimal(timeoutSlider / 1000f, 1)} 秒",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.accentPrimary
                     )

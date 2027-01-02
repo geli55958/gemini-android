@@ -740,85 +740,19 @@ private fun TableBlockView(
     onCitationClick: ((Int) -> Unit)?,
     onLinkClick: (String) -> Unit
 ) {
-    val colCount = maxOf(
-        table.headers.size,
-        table.rows.maxOfOrNull { it.size } ?: 0
-    )
-    if (colCount == 0) return
-
-    val cellStyle = MaterialTheme.typography.bodyMedium.copy(
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        color = colors.textPrimary
-    )
-    val headerStyle = cellStyle.copy(fontWeight = FontWeight.SemiBold)
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = colors.bgChatCard,
-        border = BorderStroke(0.8.dp, colors.borderDefault)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-        ) {
-            Column(modifier = Modifier.width(IntrinsicSize.Max)) {
-                if (table.headers.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(colors.bgMathBlock)
-                    ) {
-                        for (c in 0 until colCount) {
-                            val cell = table.headers.getOrNull(c)
-                            val align = cell?.alignment ?: MdTableAlignment.LEFT
-                            RichInlineText(
-                                inlines = cell?.inlines.orEmpty(),
-                                style = headerStyle.copy(textAlign = align.toTextAlign()),
-                                colors = colors,
-                                onCitationClick = onCitationClick,
-                                onLinkClick = onLinkClick,
-                                modifier = Modifier
-                                    .widthIn(min = 96.dp, max = 260.dp)
-                                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                            )
-                        }
-                    }
-                    HorizontalDivider(color = colors.borderDefault)
-                }
-
-                table.rows.forEachIndexed { rIdx, rowCells ->
-                    if (rIdx > 0) {
-                        HorizontalDivider(color = colors.borderSubtle)
-                    }
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        for (c in 0 until colCount) {
-                            val cell = rowCells.getOrNull(c)
-                            val align = cell?.alignment ?: MdTableAlignment.LEFT
-                            RichInlineText(
-                                inlines = cell?.inlines.orEmpty(),
-                                style = cellStyle.copy(textAlign = align.toTextAlign()),
-                                colors = colors,
-                                onCitationClick = onCitationClick,
-                                onLinkClick = onLinkClick,
-                                modifier = Modifier
-                                    .widthIn(min = 96.dp, max = 260.dp)
-                                    .padding(horizontal = 12.dp, vertical = 9.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
+    MarkdownTableCard(
+        table = table,
+        colors = colors
+    ) { cell, style, _ ->
+        RichInlineText(
+            inlines = cell.inlines,
+            style = style,
+            colors = colors,
+            onCitationClick = onCitationClick,
+            onLinkClick = onLinkClick,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
-}
-
-private fun MdTableAlignment.toTextAlign(): TextAlign = when (this) {
-    MdTableAlignment.LEFT -> TextAlign.Start
-    MdTableAlignment.CENTER -> TextAlign.Center
-    MdTableAlignment.RIGHT -> TextAlign.End
 }
 
 // =============================================================================
@@ -938,7 +872,12 @@ private fun RichInlineText(
     val codeFontFamily = GeminiTheme.codeFontFamily
     val fontSizeSp = if (style.fontSize.isSp) style.fontSize else 16.sp
     val fontSizePx = with(density) { fontSizeSp.toPx() }
-    val inlineCodeFontSizePx = with(density) { INLINE_CODE_FONT_SIZE.toPx() }
+    val inlineCodeFontSizeSp = if (fontSizeSp.value < 15.0f) {
+        (fontSizeSp.value - 1.0f).coerceAtLeast(11.5f).sp
+    } else {
+        INLINE_CODE_FONT_SIZE
+    }
+    val inlineCodeFontSizePx = with(density) { inlineCodeFontSizeSp.toPx() }
     val inlineCodeCornerRadiusPx = with(density) { INLINE_CODE_CORNER_RADIUS.toPx() }
     val inlineCodeMetrics = rememberInlineCodeVerticalMetrics(codeFontFamily, inlineCodeFontSizePx)
     val textMidlineAboveBaselinePx = rememberTextMidlineAboveBaselinePx(style)
@@ -952,6 +891,7 @@ private fun RichInlineText(
         onCitationClick,
         onLinkClick,
         fontSizePx,
+        inlineCodeFontSizeSp,
         textMidlineAboveBaselinePx,
         colorArgb,
         density.density,
@@ -965,6 +905,7 @@ private fun RichInlineText(
                 inlines = inlines,
                 colors = colors,
                 codeFontFamily = codeFontFamily,
+                inlineCodeFontSize = inlineCodeFontSizeSp,
                 onCitationClick = onCitationClick,
                 onLinkClick = onLinkClick,
                 inlineCodeRanges = codeRanges,
@@ -1083,6 +1024,7 @@ private fun AnnotatedString.Builder.appendInlines(
     inlines: List<MdInline>,
     colors: GeminiColorTokens,
     codeFontFamily: FontFamily,
+    inlineCodeFontSize: androidx.compose.ui.unit.TextUnit = INLINE_CODE_FONT_SIZE,
     onCitationClick: ((Int) -> Unit)?,
     onLinkClick: (String) -> Unit,
     inlineCodeRanges: MutableList<InlineCodeSpanRange>,
@@ -1091,7 +1033,7 @@ private fun AnnotatedString.Builder.appendInlines(
     val inlineCodeStyle = SpanStyle(
         fontFamily = codeFontFamily,
         color = colors.textPrimary,
-        fontSize = INLINE_CODE_FONT_SIZE
+        fontSize = inlineCodeFontSize
     )
     val citationStyle = SpanStyle(
         color = colors.accentPrimary,
@@ -1108,13 +1050,13 @@ private fun AnnotatedString.Builder.appendInlines(
         when (node) {
             is MdInline.Text -> append(node.value)
             is MdInline.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                appendInlines(node.children, colors, codeFontFamily, onCitationClick, onLinkClick, inlineCodeRanges, renderInlineMath)
+                appendInlines(node.children, colors, codeFontFamily, inlineCodeFontSize, onCitationClick, onLinkClick, inlineCodeRanges, renderInlineMath)
             }
             is MdInline.Italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
-                appendInlines(node.children, colors, codeFontFamily, onCitationClick, onLinkClick, inlineCodeRanges, renderInlineMath)
+                appendInlines(node.children, colors, codeFontFamily, inlineCodeFontSize, onCitationClick, onLinkClick, inlineCodeRanges, renderInlineMath)
             }
             is MdInline.Strikethrough -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) {
-                appendInlines(node.children, colors, codeFontFamily, onCitationClick, onLinkClick, inlineCodeRanges, renderInlineMath)
+                appendInlines(node.children, colors, codeFontFamily, inlineCodeFontSize, onCitationClick, onLinkClick, inlineCodeRanges, renderInlineMath)
             }
             is MdInline.Code -> {
                 val start = length
@@ -1136,7 +1078,7 @@ private fun AnnotatedString.Builder.appendInlines(
                         linkInteractionListener = { onLinkClick(node.url) }
                     )
                 ) {
-                    appendInlines(node.children, colors, codeFontFamily, onCitationClick, onLinkClick, inlineCodeRanges, renderInlineMath)
+                    appendInlines(node.children, colors, codeFontFamily, inlineCodeFontSize, onCitationClick, onLinkClick, inlineCodeRanges, renderInlineMath)
                 }
             }
             is MdInline.Citation -> {

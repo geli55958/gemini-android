@@ -32,7 +32,7 @@ class SseParser {
             }
             if (ch == '\r') {
                 processLine(lineBuffer.toString(), emitted)
-                lineBuffer.setLength(0)
+                lineBuffer.clear()
                 if (i + 1 < chunk.length && chunk[i + 1] == '\n') {
                     i++
                 } else if (i + 1 == chunk.length) {
@@ -40,7 +40,7 @@ class SseParser {
                 }
             } else if (ch == '\n') {
                 processLine(lineBuffer.toString(), emitted)
-                lineBuffer.setLength(0)
+                lineBuffer.clear()
             } else {
                 lineBuffer.append(ch)
             }
@@ -60,7 +60,7 @@ class SseParser {
     }
 
     fun reset() {
-        lineBuffer.setLength(0)
+        lineBuffer.clear()
         dataLines.clear()
         currentEvent = null
         currentId = null

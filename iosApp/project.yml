@@ -1,0 +1,58 @@
+name: iosApp
+options:
+  bundleIdPrefix: com.geminidesktop
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    CLANG_ENABLE_MODULES: YES
+    MARKETING_VERSION: "1.4.0"
+    CURRENT_PROJECT_VERSION: "13"
+
+targets:
+  GeminiIOS:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: iosApp
+        excludes:
+          - "Info.plist"
+          - "**/.DS_Store"
+    settings:
+      base:
+        PRODUCT_NAME: GeminiIOS
+        PRODUCT_BUNDLE_IDENTIFIER: com.geminidesktop.ios
+        INFOPLIST_FILE: iosApp/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGNING_ALLOWED: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]":
+          - "$(inherited)"
+          - "$(SRCROOT)/../shared/build/bin/iosArm64/releaseFramework"
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]":
+          - "$(inherited)"
+          - "$(SRCROOT)/../shared/build/bin/iosSimulatorArm64/debugFramework"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-framework"
+          - "Shared"
+
+schemes:
+  GeminiIOS:
+    build:
+      targets:
+        GeminiIOS: all
+    run:
+      config: Debug
+    archive:
+      config: Release

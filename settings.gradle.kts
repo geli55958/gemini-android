@@ -21,4 +21,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "GeminiAndroid"
+include(":shared")
 include(":app")

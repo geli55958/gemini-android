@@ -30,17 +30,17 @@ class ThinkTagParser {
                 val match = findEarliestTag(content, openTags)
                 if (match != null) {
                     if (match.index > 0) {
-                        textOut.append(content, 0, match.index)
+                        textOut.appendRange(content, 0, match.index)
                     }
-                    buffer.delete(0, match.index + match.tag.length)
+                    buffer.deleteRange(0, match.index + match.tag.length)
                     inThinking = true
                     activeCloseTag = if (match.tag == "<thinking>") "</thinking>" else "</think>"
                 } else {
                     val holdBack = partialPrefixHoldback(content, openTags)
                     val safeLen = content.length - holdBack
                     if (safeLen > 0) {
-                        textOut.append(content, 0, safeLen)
-                        buffer.delete(0, safeLen)
+                        textOut.appendRange(content, 0, safeLen)
+                        buffer.deleteRange(0, safeLen)
                     }
                     break
                 }
@@ -49,17 +49,17 @@ class ThinkTagParser {
                 val match = findEarliestTag(content, targetClose)
                 if (match != null) {
                     if (match.index > 0) {
-                        thinkingOut.append(content, 0, match.index)
+                        thinkingOut.appendRange(content, 0, match.index)
                     }
-                    buffer.delete(0, match.index + match.tag.length)
+                    buffer.deleteRange(0, match.index + match.tag.length)
                     inThinking = false
                     activeCloseTag = null
                 } else {
                     val holdBack = partialPrefixHoldback(content, targetClose)
                     val safeLen = content.length - holdBack
                     if (safeLen > 0) {
-                        thinkingOut.append(content, 0, safeLen)
-                        buffer.delete(0, safeLen)
+                        thinkingOut.appendRange(content, 0, safeLen)
+                        buffer.deleteRange(0, safeLen)
                     }
                     break
                 }
@@ -75,7 +75,7 @@ class ThinkTagParser {
     fun flush(): ThinkParseOutput {
         if (buffer.isEmpty()) return ThinkParseOutput()
         val remaining = buffer.toString()
-        buffer.setLength(0)
+        buffer.clear()
         return if (inThinking) {
             ThinkParseOutput(thinkingDelta = remaining)
         } else {
@@ -84,7 +84,7 @@ class ThinkTagParser {
     }
 
     fun reset() {
-        buffer.setLength(0)
+        buffer.clear()
         inThinking = false
         activeCloseTag = null
     }

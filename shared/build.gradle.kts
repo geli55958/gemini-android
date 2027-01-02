@@ -31,14 +31,40 @@ kotlin {
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
             implementation(libs.compose.ui)
-            implementation(libs.kotlinx.coroutines.core)
-            implementation(libs.kotlinx.serialization.json)
+            implementation(libs.compose.components.resources)
+            implementation(libs.compose.material.icons.extended)
+            api(libs.lifecycle.viewmodel.compose.kmp)
+            api(libs.lifecycle.runtime.compose.kmp)
+            api(libs.okio)
+            api(libs.ktor.client.core)
+            implementation(libs.ksoup)
+            implementation(libs.jetbrains.markdown)
+            api(libs.kotlinx.datetime)
+            api(libs.kotlinx.coroutines.core)
+            api(libs.kotlinx.serialization.json)
+        }
+
+        androidMain.dependencies {
+            implementation(libs.ktor.client.okhttp)
+            implementation(libs.androidx.core.ktx)
+            implementation(libs.androidx.activity.compose)
+            implementation(libs.jlatexmath.android)
+        }
+
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
         }
 
         commonTest.dependencies {
             implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.ktor.client.mock)
         }
     }
+}
+
+compose.resources {
+    packageOfResClass = "com.geminidesktop.shared.resources"
 }
 
 android {

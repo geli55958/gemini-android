@@ -12,16 +12,20 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import com.geminidesktop.android.data.files.ingestUri
+import com.geminidesktop.android.data.update.ApkInstaller
 import com.geminidesktop.android.domain.model.Attachment
 import com.geminidesktop.android.ui.DebugDemoSeeder
 import com.geminidesktop.android.ui.DemoUiDirective
 import com.geminidesktop.android.ui.GeminiApp
+import com.geminidesktop.android.ui.update.AndroidUpdateOverlayHost
+import com.geminidesktop.android.ui.update.AndroidUpdateSettingsCard
 import com.geminidesktop.android.viewmodel.AppUpdateViewModel
 import com.geminidesktop.android.viewmodel.ChatViewModel
 import com.geminidesktop.android.viewmodel.NotebookViewModel
@@ -96,15 +100,42 @@ class MainActivity : ComponentActivity() {
         appUpdateViewModel.runStartupCheckOnce()
 
         setContent {
+            val updateUiState by appUpdateViewModel.uiState.collectAsState()
             GeminiApp(
                 viewModel = chatViewModel,
                 notebookViewModel = notebookViewModel,
                 searchViewModel = searchViewModel,
                 settingsViewModel = settingsViewModel,
-                updateViewModel = appUpdateViewModel,
                 fileIngestionService = appContainer.fileIngestionService,
                 blobStore = appContainer.blobStore,
                 demoDirective = demoDirective,
+                hasUpdateBadge = updateUiState.hasBadge,
+                settingsUpdateSection = {
+                    AndroidUpdateSettingsCard(
+                        updateUiState = updateUiState,
+                        onCheckForUpdates = { appUpdateViewModel.checkForUpdatesManually() },
+                        onOpenUpdateDialog = { appUpdateViewModel.openUpdateDialog() },
+                        onOpenReleasesInBrowser = { url ->
+                            ApkInstaller.openUrlInBrowser(this@MainActivity, url)
+                        }
+                    )
+                },
+                extraOverlayContent = {
+                    AndroidUpdateOverlayHost(
+                        updateViewModel = appUpdateViewModel,
+                        updateUiState = updateUiState
+                    )
+                },
+                onThemeChanged = { isLoaded, isDark ->
+                    if (isLoaded) {
+                        val style = if (isDark) {
+                            SystemBarStyle.dark(Color.TRANSPARENT)
+                        } else {
+                            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                        }
+                        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                    }
+                },
                 onWorkspaceReady = { markWorkspaceReadyToDraw() }
             )
         }
@@ -170,22 +201,30 @@ class MainActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                DebugDemoSeeder.seedAndResolve(appContainer.repository, scenario)
+                DebugDemoSeeder.seedAndResolve(
+                    repository = appContainer.repository,
+                    scenarioRaw = scenario,
+                    isDebugBuild = BuildConfig.DEBUG
+                )
             } ?: return@launch
 
             chatViewModel.refreshWorkspace()
             notebookViewModel.refreshNotebooks()
             settingsViewModel.reload()
 
+            val activeNotebookId = result.activeNotebookId
+            val activeConversationId = result.activeConversationId
+            val searchQuery = result.searchQuery
+
             when {
-                result.activeNotebookId != null -> {
+                activeNotebookId != null -> {
                     chatViewModel.setDrawerOpen(false)
-                    notebookViewModel.openNotebook(result.activeNotebookId)
+                    notebookViewModel.openNotebook(activeNotebookId)
                 }
-                result.activeConversationId != null -> {
+                activeConversationId != null -> {
                     notebookViewModel.closeNotebook()
                     chatViewModel.setDrawerOpen(false)
-                    chatViewModel.selectConversation(result.activeConversationId)
+                    chatViewModel.selectConversation(activeConversationId)
                 }
                 else -> {
                     notebookViewModel.closeNotebook()
@@ -194,8 +233,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            if (!result.searchQuery.isNullOrBlank()) {
-                searchViewModel.setQuery(result.searchQuery)
+            if (!searchQuery.isNullOrBlank()) {
+                searchViewModel.setQuery(searchQuery)
             }
             demoDirective = result.directive
         }

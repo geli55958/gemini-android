@@ -11,8 +11,13 @@ settings:
     SWIFT_VERSION: "5.9"
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     CLANG_ENABLE_MODULES: YES
-    MARKETING_VERSION: "1.4.0"
-    CURRENT_PROJECT_VERSION: "13"
+    MARKETING_VERSION: "1.4.2"
+    CURRENT_PROJECT_VERSION: "15"
+
+packages:
+  SwiftMath:
+    url: https://github.com/mgriebling/SwiftMath.git
+    from: "1.8.2"
 
 targets:
   GeminiIOS:
@@ -24,6 +29,8 @@ targets:
         excludes:
           - "Info.plist"
           - "**/.DS_Store"
+    dependencies:
+      - package: SwiftMath
     settings:
       base:
         PRODUCT_NAME: GeminiIOS

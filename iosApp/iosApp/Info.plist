@@ -26,6 +26,10 @@
     <true/>
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
+    <key>NSCameraUsageDescription</key>
+    <string>用于拍摄照片并作为附件发送给 AI 助手</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>用于选择相册图片作为头像或对话附件</string>
     <key>UIApplicationSceneManifest</key>
     <dict>
         <key>UIApplicationSupportsMultipleScenes</key>

@@ -2,6 +2,8 @@ package com.geminidesktop.android.data.update
 
 import com.geminidesktop.android.data.storage.AppJson
 import com.geminidesktop.android.data.storage.AtomicFileStore
+import com.geminidesktop.android.data.storage.readJsonOrNull
+import com.geminidesktop.android.data.storage.writeJsonAtomic
 import com.geminidesktop.android.domain.update.UpdateCacheState
 import com.geminidesktop.android.domain.update.UpdateStateStore
 import kotlinx.coroutines.Dispatchers

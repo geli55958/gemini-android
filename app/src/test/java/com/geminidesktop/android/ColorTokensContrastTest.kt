@@ -7,7 +7,7 @@ import androidx.compose.ui.text.font.FontListFontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.ResourceFont
 import androidx.compose.ui.unit.sp
-import com.geminidesktop.android.R
+import com.geminidesktop.shared.R
 import com.geminidesktop.android.domain.model.AppFontPreset
 import com.geminidesktop.android.domain.model.AppSettings
 import com.geminidesktop.android.domain.model.ModelConfig

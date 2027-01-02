@@ -50,6 +50,11 @@ jobs:
           cd iosApp
           xcodegen generate --spec project.yml
 
+      - name: Run KMP Shared iOS Simulator unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew :shared:iosSimulatorArm64Test --no-daemon --console=plain
+
       - name: Build KMP Shared iOS arm64 Release Framework
         run: |
           chmod +x gradlew

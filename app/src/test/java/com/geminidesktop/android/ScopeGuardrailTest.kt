@@ -31,30 +31,34 @@ class ScopeGuardrailTest {
 
     private val kotlinStringLiteralRegex = Regex("""\"\"\"[\s\S]*?\"\"\"|\"(?:\\.|[^\"\\\r\n])*\" """)
 
-    private fun resolveMainSrcDir(): File {
-        val candidates = listOf(
-            File("src/main"),
-            File("app/src/main")
-        )
-        return candidates.firstOrNull { it.isDirectory }
+    private fun resolveSourceDirs(): List<File> {
+        val appDir = listOf(File("src/main"), File("app/src/main")).firstOrNull { it.isDirectory }
             ?: error("Could not locate app/src/main from working dir: ${File(".").absolutePath}")
+        val sharedDir = listOf(
+            File("../shared/src/commonMain"),
+            File("shared/src/commonMain")
+        ).firstOrNull { it.isDirectory }
+        return listOfNotNull(appDir, sharedDir)
     }
 
     @Test
     fun mainSources_containZeroBannedUiStringLiterals() {
-        val mainDir = resolveMainSrcDir()
-        val sourceFiles = mainDir.walkTopDown()
-            .filter { it.isFile && (it.extension == "kt" || it.extension == "xml") }
-            .toList()
+        val sourceDirs = resolveSourceDirs()
+        val sourceFiles = sourceDirs.flatMap { dir ->
+            dir.walkTopDown()
+                .filter { it.isFile && (it.extension == "kt" || it.extension == "xml") }
+                .map { dir to it }
+                .toList()
+        }
 
-        assertTrue("Expected to scan at least 1 source file in ${mainDir.absolutePath}", sourceFiles.isNotEmpty())
+        assertTrue("Expected to scan at least 1 source file across ${sourceDirs.map { it.absolutePath }}", sourceFiles.isNotEmpty())
 
         val violations = mutableListOf<String>()
         val ktLiteralPattern = Regex("\"\"\"[\\s\\S]*?\"\"\"|\"(?:\\\\.|[^\"\\\\\\r\\n])*\"")
 
-        for (file in sourceFiles) {
+        for ((rootDir, file) in sourceFiles) {
             val content = file.readText(Charsets.UTF_8)
-            val relativePath = file.relativeTo(mainDir).path.replace('\\', '/')
+            val relativePath = file.relativeTo(rootDir).path.replace('\\', '/')
 
             if (file.extension == "kt") {
                 for (match in ktLiteralPattern.findAll(content)) {

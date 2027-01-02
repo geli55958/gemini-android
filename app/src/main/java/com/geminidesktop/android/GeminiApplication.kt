@@ -1,18 +1,18 @@
 package com.geminidesktop.android
 
 import android.app.Application
-import com.geminidesktop.android.di.AppContainer
+import com.geminidesktop.android.di.AndroidAppContainer
 
 /**
- * Application entry point holding the singleton [AppContainer].
+ * Application entry point holding the singleton [AndroidAppContainer].
  */
 class GeminiApplication : Application() {
 
-    lateinit var container: AppContainer
+    lateinit var container: AndroidAppContainer
         private set
 
     override fun onCreate() {
         super.onCreate()
-        container = AppContainer(applicationContext)
+        container = AndroidAppContainer(applicationContext)
     }
 }
